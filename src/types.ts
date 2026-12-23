@@ -759,6 +759,37 @@ export interface PublicationAuditLog {
   timestamp: string;
 }
 
+export interface CustomPublicationSection {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  body: string;
+  imageUrl?: string;
+  linkLabel?: string;
+  linkUrl?: string;
+  placement: 'top' | 'middle' | 'bottom';
+  tone: 'cream' | 'white' | 'emerald' | 'navy';
+  visible: boolean;
+}
+
+export interface PublicationBuiltInSectionsConfig {
+  showCfpRibbon?: boolean;
+  showCoverStory?: boolean;
+  showFeatured?: boolean;
+  showArchiveShelf?: boolean;
+  showIssuesShelf?: boolean;
+  showOutreachShelf?: boolean;
+  showOfflineShelf?: boolean;
+  showEditorialBoard?: boolean;
+  featuredTitle?: string;
+  featuredSubtitle?: string;
+  archiveTabLabel?: string;
+  issuesTabLabel?: string;
+  outreachTabLabel?: string;
+  offlineTabLabel?: string;
+  editorialBoardTitle?: string;
+}
+
 export interface PublicationSettings {
   orgId: string;
   openSubmissionsEnabled: boolean;
@@ -768,6 +799,14 @@ export interface PublicationSettings {
   allowedEmailDomain?: string;
   chiefEditorName?: string;
   publicationMasthead?: string;
+  heroEyebrow?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  orgName?: string;
+  collegeName?: string;
+  enabledFormats?: PublicationFormat[];
+  sectionConfig?: PublicationBuiltInSectionsConfig;
+  customSections?: CustomPublicationSection[];
   updatedAt: string;
 }
 

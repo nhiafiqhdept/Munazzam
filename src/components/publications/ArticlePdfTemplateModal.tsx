@@ -10,7 +10,6 @@ import {
 import {
   ArticlePdfTemplateStyle,
   PUBLICATION_FORMAT_LABELS,
-  formatStudentAgeBadge,
   buildCitation,
   buildReadingArenaUrl,
   detectTextDirection,
@@ -338,7 +337,6 @@ export const ArticlePdfTemplateModal: React.FC<ArticlePdfTemplateModalProps> = (
                       >
                         {[
                           PUBLICATION_FORMAT_LABELS[publication.format],
-                          formatStudentAgeBadge(publication),
                           catLabel,
                           publication.language !== 'English' ? publication.language : '',
                           publication.accessionId,

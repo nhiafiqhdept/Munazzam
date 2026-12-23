@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BookOpen, PenTool, ShieldCheck, Share2, Check, ExternalLink } from 'lucide-react';
+import { BookOpen, PenTool, ShieldCheck, Share2, Check, ExternalLink, LayoutTemplate } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Publication, PublicationBody, PublicationFormat } from '../../types';
 import {
@@ -10,7 +10,7 @@ import { buildReadingArenaUrl, getOfflineArticles } from '../../utils/publicatio
 import { EditorialFrontPage } from './EditorialFrontPage';
 import { ArchivalReader } from './ArchivalReader';
 import { WriterStudioModal } from './WriterStudioModal';
-import { EditorialNewsroom } from './EditorialNewsroom';
+import { EditorialNewsroom, NewsroomTab } from './EditorialNewsroom';
 import { ArticlePdfTemplateModal } from './ArticlePdfTemplateModal';
 
 export const PublicationsPortal: React.FC = () => {
@@ -19,6 +19,7 @@ export const PublicationsPortal: React.FC = () => {
   const isAdmin = !isPublicView && Boolean(user);
 
   const [mode, setMode] = useState<'hub' | 'newsroom'>('hub');
+  const [newsroomInitialTab, setNewsroomInitialTab] = useState<NewsroomTab>('overview');
   const [loading, setLoading] = useState(true);
   const [isSeeding, setIsSeeding] = useState(false);
   const [workspace, setWorkspace] = useState<PublicationsWorkspacePayload>({
@@ -169,13 +170,14 @@ export const PublicationsPortal: React.FC = () => {
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0B7A5A] inline-flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{currentOrg.name} · Press &amp; Archive</span>
+              <span>{workspace.settings?.heroEyebrow || `${currentOrg.name} · Press & Archive`}</span>
             </p>
             <h1 className="font-editorial-display text-3xl sm:text-5xl text-slate-900 tracking-tight leading-[1.08]">
-              Publications &amp; Outreach
+              {workspace.settings?.heroTitle || 'Publications & Outreach'}
             </h1>
             <p className="font-editorial-body text-sm text-slate-600 max-w-2xl">
-              Essays, peer-reviewed research, Arabic &amp; Urdu writings, outreach field reports, and institutional anthologies.
+              {workspace.settings?.heroSubtitle ||
+                'Essays, stories, writings, diaries, peer-reviewed research, outreach field reports, and institutional anthologies.'}
             </p>
           </div>
 
@@ -222,27 +224,44 @@ export const PublicationsPortal: React.FC = () => {
             </button>
 
             {isAdmin && (
-              <div className="inline-flex rounded-lg border border-stone-300 bg-white overflow-hidden text-xs font-semibold">
+              <>
                 <button
                   type="button"
-                  onClick={() => setMode('hub')}
-                  className={`px-3 py-2 cursor-pointer transition-colors ${
-                    mode === 'hub' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-50'
-                  }`}
+                  onClick={() => {
+                    setNewsroomInitialTab('layout');
+                    setMode('newsroom');
+                  }}
+                  title="Add, remove, rename, or reorder publication sections"
+                  className="px-3 py-2.5 bg-white hover:border-[#0B7A5A] border border-stone-300 text-slate-700 hover:text-[#0B7A5A] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  Reading Hub
+                  <LayoutTemplate className="w-3.5 h-3.5" />
+                  <span>Edit Sections</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('newsroom')}
-                  className={`px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    mode === 'newsroom' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-50'
-                  }`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Newsroom</span>
-                </button>
-              </div>
+                <div className="inline-flex rounded-lg border border-stone-300 bg-white overflow-hidden text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setMode('hub')}
+                    className={`px-3 py-2 cursor-pointer transition-colors ${
+                      mode === 'hub' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    Reading Hub
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewsroomInitialTab('overview');
+                      setMode('newsroom');
+                    }}
+                    className={`px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      mode === 'newsroom' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Newsroom</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </header>
@@ -301,6 +320,7 @@ export const PublicationsPortal: React.FC = () => {
           onOpenWriter={() => setWriterOpen(true)}
           onLoadStarter={handleLoadStarter}
           isSeeding={isSeeding}
+          initialTab={newsroomInitialTab}
         />
       ) : (
         <EditorialFrontPage
@@ -311,6 +331,7 @@ export const PublicationsPortal: React.FC = () => {
           cfps={workspace.cfps}
           authors={workspace.authors}
           outreach={workspace.outreach}
+          settings={workspace.settings}
           isAdmin={isAdmin}
           onOpenArticle={openArticle}
           onOpenOfflineArticle={openOfflineArticle}
@@ -320,7 +341,10 @@ export const PublicationsPortal: React.FC = () => {
           }}
           onLoadStarter={isAdmin ? handleLoadStarter : undefined}
           isSeeding={isSeeding}
-          onSwitchToNewsroom={isAdmin ? () => setMode('newsroom') : undefined}
+          onSwitchToNewsroom={isAdmin ? () => {
+            setNewsroomInitialTab('overview');
+            setMode('newsroom');
+          } : undefined}
           onOpenPdfTemplate={openPdfTemplate}
           onLiked={handlePublicationLiked}
         />
@@ -333,6 +357,7 @@ export const PublicationsPortal: React.FC = () => {
         categories={workspace.categories}
         cfps={workspace.cfps}
         programs={programs.map((p) => ({ id: p.id, name: p.name, date: p.date }))}
+        enabledFormats={workspace.settings?.enabledFormats}
         defaultCfpId={writerCfpId}
         defaultProgramId={writerProgramId}
         defaultFormat={writerFormat}

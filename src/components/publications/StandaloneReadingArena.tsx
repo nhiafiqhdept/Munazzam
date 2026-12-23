@@ -182,11 +182,11 @@ export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B7A5A] inline-flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-                {data.org.name} · Reading Arena
+                {data.settings?.heroEyebrow || `${data.org.name} · Reading Arena`}
               </span>
             </p>
             <div className="font-editorial-display text-lg sm:text-xl text-slate-900 leading-tight truncate group-hover:text-[#0B7A5A] transition-colors">
-              Publications &amp; Outreach
+              {data.settings?.heroTitle || 'Publications & Outreach'}
             </div>
           </button>
 
@@ -237,11 +237,11 @@ export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
           <div className="space-y-6">
             <div className="border-b border-stone-200 pb-5 space-y-1.5">
               <h1 className="font-editorial-display text-3xl sm:text-5xl text-slate-900 tracking-tight leading-[1.08]">
-                {data.org.name}
+                {data.settings?.heroTitle || data.org.name}
               </h1>
               <p className="font-editorial-body text-sm text-slate-600 max-w-2xl">
-                {data.org.college_name ? `${data.org.college_name} — ` : ''}
-                Open public reading arena for stories, student writings, diaries, essays, research papers, and outreach reports.
+                {data.settings?.heroSubtitle ||
+                  `${data.org.college_name ? `${data.org.college_name} — ` : ''}Open public reading arena for stories, student writings, diaries, essays, research papers, and outreach reports.`}
               </p>
             </div>
 
@@ -253,6 +253,7 @@ export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
               cfps={data.cfps}
               authors={data.authors}
               outreach={data.outreach}
+              settings={data.settings}
               isAdmin={false}
               defaultShelf={initialShelf}
               onOpenArticle={openArticle}
@@ -287,6 +288,7 @@ export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
         categories={data.categories}
         cfps={data.cfps}
         programs={[]}
+        enabledFormats={data.settings?.enabledFormats}
         defaultCfpId={writerCfpId}
         onClose={() => setWriterOpen(false)}
       />

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   LayoutGrid,
+  LayoutTemplate,
   Inbox,
   FileText,
   BookMarked,
@@ -16,6 +17,7 @@ import {
   Download,
   Plus,
   Trash2,
+  Pencil,
   Copy,
   Check,
   QrCode,
@@ -57,9 +59,11 @@ import {
 } from '../../utils/publicationUtils';
 import { publicationsService } from '../../services/publicationsService';
 import { QRCodeView } from '../permissions/QRCodeView';
+import { PublicationsLayoutEditor } from './PublicationsLayoutEditor';
 
-type NewsroomTab =
+export type NewsroomTab =
   | 'overview'
+  | 'layout'
   | 'queue'
   | 'all'
   | 'issues'
@@ -91,6 +95,7 @@ interface EditorialNewsroomProps {
   onOpenWriter: () => void;
   onLoadStarter: () => Promise<void>;
   isSeeding: boolean;
+  initialTab?: NewsroomTab;
 }
 
 export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
@@ -114,11 +119,67 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
   onOpenWriter,
   onLoadStarter,
   isSeeding,
+  initialTab,
 }) => {
   const orgId = org.id;
-  const [tab, setTab] = useState<NewsroomTab>('overview');
+  const [tab, setTab] = useState<NewsroomTab>(initialTab || 'overview');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState('');
+
+  // Inline Edit States for Newsroom Entities
+  const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
+  const [editIssueDraft, setEditIssueDraft] = useState<{
+    title: string;
+    volume: string;
+    issueNumber: string;
+    editorsNote: string;
+    status: PublicationIssue['status'];
+  }>({ title: '', volume: '1', issueNumber: '1', editorsNote: '', status: 'published' });
+
+  const [editingOutreachId, setEditingOutreachId] = useState<string | null>(null);
+  const [editOutreachDraft, setEditOutreachDraft] = useState<{
+    title: string;
+    dateStart: string;
+    location: string;
+    beneficiariesCount: number;
+    volunteersCount: number;
+    summary: string;
+    status: OutreachCampaign['status'];
+  }>({
+    title: '',
+    dateStart: '',
+    location: '',
+    beneficiariesCount: 0,
+    volunteersCount: 0,
+    summary: '',
+    status: 'published',
+  });
+
+  const [editingCfpId, setEditingCfpId] = useState<string | null>(null);
+  const [editCfpDraft, setEditCfpDraft] = useState<{
+    title: string;
+    theme: string;
+    deadline: string;
+    guidelines: string;
+    status: PublicationCFP['status'];
+  }>({ title: '', theme: '', deadline: '', guidelines: '', status: 'open' });
+
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editCategoryDraft, setEditCategoryDraft] = useState<{
+    name: string;
+    description: string;
+  }>({ name: '', description: '' });
+
+  const [editingAuthorId, setEditingAuthorId] = useState<string | null>(null);
+  const [editAuthorDraft, setEditAuthorDraft] = useState<{
+    displayName: string;
+    role: string;
+    departmentOrClass: string;
+    bio: string;
+  }>({ displayName: '', role: '', departmentOrClass: '', bio: '' });
 
   // Review Modal State
   const [reviewPub, setReviewPub] = useState<Publication | null>(null);
@@ -420,6 +481,7 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
 
   const navItems: { id: NewsroomTab; label: string; icon: React.FC<{ className?: string }>; count?: number }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
+    { id: 'layout', label: 'Page & Sections', icon: LayoutTemplate },
     { id: 'queue', label: 'Queue', icon: Inbox, count: queueItems.length },
     { id: 'all', label: 'All Pieces', icon: FileText, count: publications.length },
     { id: 'issues', label: 'Issues', icon: BookMarked, count: issues.length },
@@ -537,6 +599,16 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           );
         })}
       </div>
+
+      {/* PAGE & SECTIONS EDITOR */}
+      {tab === 'layout' && (
+        <PublicationsLayoutEditor
+          org={org}
+          settings={settings}
+          onSaved={onRefresh}
+          onFlash={flash}
+        />
+      )}
 
       {/* OVERVIEW */}
       {tab === 'overview' && (
@@ -779,34 +851,134 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           <div className="divide-y divide-stone-200 bg-white border border-stone-200 rounded-xl">
             {issues.map((iss) => {
               const count = publications.filter((p) => p.issueId === iss.id).length;
+              const isEditing = editingIssueId === iss.id;
               return (
-                <div key={iss.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] text-[#0B7A5A] font-semibold tabular-nums">
-                      Vol. {iss.volume}, No. {iss.issueNumber} · {formatEditorialDate(iss.releaseDate)} · {count} pieces
+                <div key={iss.id} className="p-4">
+                  {isEditing ? (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <input
+                        type="text"
+                        value={editIssueDraft.title}
+                        onChange={(e) => setEditIssueDraft((d) => ({ ...d, title: e.target.value }))}
+                        placeholder="Issue title"
+                        className="md:col-span-5 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editIssueDraft.volume}
+                        onChange={(e) => setEditIssueDraft((d) => ({ ...d, volume: e.target.value }))}
+                        placeholder="Vol."
+                        className="md:col-span-2 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editIssueDraft.issueNumber}
+                        onChange={(e) => setEditIssueDraft((d) => ({ ...d, issueNumber: e.target.value }))}
+                        placeholder="No."
+                        className="md:col-span-2 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <select
+                        value={editIssueDraft.status}
+                        onChange={(e) =>
+                          setEditIssueDraft((d) => ({
+                            ...d,
+                            status: e.target.value as PublicationIssue['status'],
+                          }))
+                        }
+                        className="md:col-span-3 px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                      <textarea
+                        rows={2}
+                        value={editIssueDraft.editorsNote}
+                        onChange={(e) => setEditIssueDraft((d) => ({ ...d, editorsNote: e.target.value }))}
+                        placeholder="Editor's note"
+                        className="md:col-span-9 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <div className="md:col-span-3 flex items-end justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingIssueId(null)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!editIssueDraft.title.trim()) return;
+                            try {
+                              await publicationsService.updateIssue(iss.id, {
+                                title: editIssueDraft.title.trim(),
+                                volume: editIssueDraft.volume.trim() || '1',
+                                issueNumber: editIssueDraft.issueNumber.trim() || '1',
+                                editorsNote: editIssueDraft.editorsNote.trim(),
+                                status: editIssueDraft.status,
+                              });
+                              setEditingIssueId(null);
+                              await onRefresh();
+                              flash('ok', 'Issue updated.');
+                            } catch (err: any) {
+                              flash('err', err.message || 'Failed to update issue.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-[#0B7A5A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
                     </div>
-                    <div className="font-editorial-display text-lg text-slate-900">{iss.title}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadIssue(iss)}
-                      className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" /> Anthology PDF
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await publicationsService.deleteIssue(iss.id);
-                        await onRefresh();
-                        flash('ok', 'Issue removed.');
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] text-[#0B7A5A] font-semibold tabular-nums">
+                          Vol. {iss.volume}, No. {iss.issueNumber} · {formatEditorialDate(iss.releaseDate)} · {count} pieces · {iss.status}
+                        </div>
+                        <div className="font-editorial-display text-lg text-slate-900">{iss.title}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadIssue(iss)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Anthology PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingIssueId(iss.id);
+                            setEditIssueDraft({
+                              title: iss.title || '',
+                              volume: iss.volume || '1',
+                              issueNumber: iss.issueNumber || '1',
+                              editorsNote: iss.editorsNote || '',
+                              status: iss.status || 'published',
+                            });
+                          }}
+                          title="Edit issue"
+                          className="p-1.5 text-slate-400 hover:text-[#0B7A5A] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await publicationsService.deleteIssue(iss.id);
+                            await onRefresh();
+                            flash('ok', 'Issue removed.');
+                          }}
+                          title="Delete issue"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -935,36 +1107,167 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           </form>
 
           <div className="divide-y divide-stone-200 bg-white border border-stone-200 rounded-xl">
-            {outreach.map((item) => (
-              <div key={item.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] text-slate-500 tabular-nums">
-                    {formatEditorialDate(item.dateStart)} · {item.beneficiariesCount ?? 0} beneficiaries · {item.volunteersCount ?? 0} volunteers
-                  </div>
-                  <div className="font-editorial-display text-lg text-slate-900">{item.title}</div>
+            {outreach.map((item) => {
+              const isEditing = editingOutreachId === item.id;
+              return (
+                <div key={item.id} className="p-4">
+                  {isEditing ? (
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+                      <input
+                        type="text"
+                        value={editOutreachDraft.title}
+                        onChange={(e) => setEditOutreachDraft((d) => ({ ...d, title: e.target.value }))}
+                        placeholder="Campaign title"
+                        className="md:col-span-2 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={editOutreachDraft.dateStart}
+                        onChange={(e) => setEditOutreachDraft((d) => ({ ...d, dateStart: e.target.value }))}
+                        className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <select
+                        value={editOutreachDraft.status}
+                        onChange={(e) =>
+                          setEditOutreachDraft((d) => ({
+                            ...d,
+                            status: e.target.value as OutreachCampaign['status'],
+                          }))
+                        }
+                        className="px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={editOutreachDraft.location}
+                        onChange={(e) => setEditOutreachDraft((d) => ({ ...d, location: e.target.value }))}
+                        placeholder="Location"
+                        className="md:col-span-2 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={editOutreachDraft.beneficiariesCount}
+                        onChange={(e) =>
+                          setEditOutreachDraft((d) => ({
+                            ...d,
+                            beneficiariesCount: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Beneficiaries"
+                        className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={editOutreachDraft.volunteersCount}
+                        onChange={(e) =>
+                          setEditOutreachDraft((d) => ({
+                            ...d,
+                            volunteersCount: Number(e.target.value),
+                          }))
+                        }
+                        placeholder="Volunteers"
+                        className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <textarea
+                        rows={2}
+                        value={editOutreachDraft.summary}
+                        onChange={(e) => setEditOutreachDraft((d) => ({ ...d, summary: e.target.value }))}
+                        placeholder="Summary"
+                        className="md:col-span-3 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <div className="flex items-end justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingOutreachId(null)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!editOutreachDraft.title.trim()) return;
+                            try {
+                              await publicationsService.updateOutreach(item.id, {
+                                title: editOutreachDraft.title.trim(),
+                                dateStart: editOutreachDraft.dateStart,
+                                location: editOutreachDraft.location.trim(),
+                                beneficiariesCount: Number(editOutreachDraft.beneficiariesCount) || 0,
+                                volunteersCount: Number(editOutreachDraft.volunteersCount) || 0,
+                                summary: editOutreachDraft.summary.trim(),
+                                status: editOutreachDraft.status,
+                              });
+                              setEditingOutreachId(null);
+                              await onRefresh();
+                              flash('ok', 'Outreach report updated.');
+                            } catch (err: any) {
+                              flash('err', err.message || 'Failed to update outreach report.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-[#0B7A5A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {formatEditorialDate(item.dateStart)} · {item.beneficiariesCount ?? 0} beneficiaries · {item.volunteersCount ?? 0} volunteers · {item.status}
+                        </div>
+                        <div className="font-editorial-display text-lg text-slate-900">{item.title}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => downloadOutreachImpactPdf([item], stats, org)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" /> PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingOutreachId(item.id);
+                            setEditOutreachDraft({
+                              title: item.title || '',
+                              dateStart: item.dateStart || '',
+                              location: item.location || '',
+                              beneficiariesCount: Number(item.beneficiariesCount) || 0,
+                              volunteersCount: Number(item.volunteersCount) || 0,
+                              summary: item.summary || '',
+                              status: item.status || 'published',
+                            });
+                          }}
+                          title="Edit outreach report"
+                          className="p-1.5 text-slate-400 hover:text-[#0B7A5A] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await publicationsService.deleteOutreach(item.id);
+                            await onRefresh();
+                            flash('ok', 'Outreach report deleted.');
+                          }}
+                          title="Delete outreach report"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => downloadOutreachImpactPdf([item], stats, org)}
-                    className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" /> PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await publicationsService.deleteOutreach(item.id);
-                      await onRefresh();
-                      flash('ok', 'Outreach report deleted.');
-                    }}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1034,27 +1337,129 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           </form>
 
           <div className="divide-y divide-stone-200 bg-white border border-stone-200 rounded-xl">
-            {cfps.map((cfp) => (
-              <div key={cfp.id} className="p-4 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] text-[#0B7A5A] font-semibold uppercase tracking-wider">
-                    {cfp.status} · Due {formatEditorialDate(cfp.deadline)}
-                  </div>
-                  <div className="font-editorial-display text-lg text-slate-900">{cfp.title}</div>
+            {cfps.map((cfp) => {
+              const isEditing = editingCfpId === cfp.id;
+              return (
+                <div key={cfp.id} className="p-4">
+                  {isEditing ? (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <input
+                        type="text"
+                        value={editCfpDraft.title}
+                        onChange={(e) => setEditCfpDraft((d) => ({ ...d, title: e.target.value }))}
+                        placeholder="CFP title"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editCfpDraft.theme}
+                        onChange={(e) => setEditCfpDraft((d) => ({ ...d, theme: e.target.value }))}
+                        placeholder="Theme"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={editCfpDraft.deadline}
+                        onChange={(e) => setEditCfpDraft((d) => ({ ...d, deadline: e.target.value }))}
+                        className="md:col-span-2 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <select
+                        value={editCfpDraft.status}
+                        onChange={(e) =>
+                          setEditCfpDraft((d) => ({
+                            ...d,
+                            status: e.target.value as PublicationCFP['status'],
+                          }))
+                        }
+                        className="md:col-span-2 px-2.5 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      >
+                        <option value="open">Open</option>
+                        <option value="closed">Closed</option>
+                      </select>
+                      <textarea
+                        rows={2}
+                        value={editCfpDraft.guidelines}
+                        onChange={(e) => setEditCfpDraft((d) => ({ ...d, guidelines: e.target.value }))}
+                        placeholder="Submission guidelines"
+                        className="md:col-span-9 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <div className="md:col-span-3 flex items-end justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCfpId(null)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!editCfpDraft.title.trim()) return;
+                            try {
+                              await publicationsService.updateCFP(cfp.id, {
+                                title: editCfpDraft.title.trim(),
+                                theme: editCfpDraft.theme.trim(),
+                                deadline: editCfpDraft.deadline,
+                                guidelines: editCfpDraft.guidelines.trim(),
+                                status: editCfpDraft.status,
+                              });
+                              setEditingCfpId(null);
+                              await onRefresh();
+                              flash('ok', 'CFP updated.');
+                            } catch (err: any) {
+                              flash('err', err.message || 'Failed to update CFP.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-[#0B7A5A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] text-[#0B7A5A] font-semibold uppercase tracking-wider">
+                          {cfp.status} · Due {formatEditorialDate(cfp.deadline)}
+                        </div>
+                        <div className="font-editorial-display text-lg text-slate-900">{cfp.title}</div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCfpId(cfp.id);
+                            setEditCfpDraft({
+                              title: cfp.title || '',
+                              theme: cfp.theme || '',
+                              deadline: cfp.deadline || '',
+                              guidelines: cfp.guidelines || '',
+                              status: cfp.status || 'open',
+                            });
+                          }}
+                          title="Edit CFP"
+                          className="p-1.5 text-slate-400 hover:text-[#0B7A5A] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await publicationsService.deleteCFP(cfp.id);
+                            await onRefresh();
+                            flash('ok', 'CFP deleted.');
+                          }}
+                          title="Delete CFP"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await publicationsService.deleteCFP(cfp.id);
-                    await onRefresh();
-                    flash('ok', 'CFP deleted.');
-                  }}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1107,25 +1512,101 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           </form>
 
           <div className="divide-y divide-stone-200 bg-white border border-stone-200 rounded-xl">
-            {categories.map((cat) => (
-              <div key={cat.id} className="p-4 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">{cat.name}</div>
-                  {cat.description && <div className="text-xs text-slate-500">{cat.description}</div>}
+            {categories.map((cat) => {
+              const isEditing = editingCategoryId === cat.id;
+              return (
+                <div key={cat.id} className="p-4">
+                  {isEditing ? (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                      <input
+                        type="text"
+                        value={editCategoryDraft.name}
+                        onChange={(e) => setEditCategoryDraft((d) => ({ ...d, name: e.target.value }))}
+                        placeholder="Category name"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editCategoryDraft.description}
+                        onChange={(e) =>
+                          setEditCategoryDraft((d) => ({ ...d, description: e.target.value }))
+                        }
+                        placeholder="Short description"
+                        className="md:col-span-5 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <div className="md:col-span-3 flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCategoryId(null)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!editCategoryDraft.name.trim()) return;
+                            try {
+                              await publicationsService.updateCategory(cat.id, {
+                                name: editCategoryDraft.name.trim(),
+                                description: editCategoryDraft.description.trim(),
+                                slug: editCategoryDraft.name
+                                  .trim()
+                                  .toLowerCase()
+                                  .replace(/[^a-z0-9]+/g, '-'),
+                              });
+                              setEditingCategoryId(null);
+                              await onRefresh();
+                              flash('ok', 'Category updated.');
+                            } catch (err: any) {
+                              flash('err', err.message || 'Failed to update category.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-[#0B7A5A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">{cat.name}</div>
+                        {cat.description && <div className="text-xs text-slate-500">{cat.description}</div>}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCategoryId(cat.id);
+                            setEditCategoryDraft({
+                              name: cat.name || '',
+                              description: cat.description || '',
+                            });
+                          }}
+                          title="Edit category"
+                          className="p-1.5 text-slate-400 hover:text-[#0B7A5A] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await publicationsService.deleteCategory(cat.id);
+                            await onRefresh();
+                            flash('ok', 'Category removed.');
+                          }}
+                          title="Delete category"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await publicationsService.deleteCategory(cat.id);
-                    await onRefresh();
-                    flash('ok', 'Category removed.');
-                  }}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1193,27 +1674,119 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           </form>
 
           <div className="divide-y divide-stone-200 bg-white border border-stone-200 rounded-xl">
-            {authors.map((a) => (
-              <div key={a.id} className="p-4 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">{a.displayName}</div>
-                  <div className="text-xs text-slate-500">
-                    {[a.role, a.departmentOrClass].filter(Boolean).join(' · ')}
-                  </div>
+            {authors.map((a) => {
+              const isEditing = editingAuthorId === a.id;
+              return (
+                <div key={a.id} className="p-4">
+                  {isEditing ? (
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <input
+                        type="text"
+                        value={editAuthorDraft.displayName}
+                        onChange={(e) =>
+                          setEditAuthorDraft((d) => ({ ...d, displayName: e.target.value }))
+                        }
+                        placeholder="Display name"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editAuthorDraft.role}
+                        onChange={(e) => setEditAuthorDraft((d) => ({ ...d, role: e.target.value }))}
+                        placeholder="Role"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editAuthorDraft.departmentOrClass}
+                        onChange={(e) =>
+                          setEditAuthorDraft((d) => ({ ...d, departmentOrClass: e.target.value }))
+                        }
+                        placeholder="Department"
+                        className="md:col-span-4 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <textarea
+                        rows={2}
+                        value={editAuthorDraft.bio}
+                        onChange={(e) => setEditAuthorDraft((d) => ({ ...d, bio: e.target.value }))}
+                        placeholder="Short public biography"
+                        className="md:col-span-9 px-3 py-1.5 border border-stone-300 rounded-lg text-xs"
+                      />
+                      <div className="md:col-span-3 flex items-end justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAuthorId(null)}
+                          className="px-3 py-1.5 border border-stone-300 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!editAuthorDraft.displayName.trim()) return;
+                            try {
+                              await publicationsService.updateAuthor(a.id, {
+                                displayName: editAuthorDraft.displayName.trim(),
+                                role: editAuthorDraft.role.trim() || 'Editor',
+                                departmentOrClass: editAuthorDraft.departmentOrClass.trim(),
+                                bio: editAuthorDraft.bio.trim(),
+                              });
+                              setEditingAuthorId(null);
+                              await onRefresh();
+                              flash('ok', 'Author profile updated.');
+                            } catch (err: any) {
+                              flash('err', err.message || 'Failed to update author.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-[#0B7A5A] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900">{a.displayName}</div>
+                        <div className="text-xs text-slate-500">
+                          {[a.role, a.departmentOrClass].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAuthorId(a.id);
+                            setEditAuthorDraft({
+                              displayName: a.displayName || '',
+                              role: a.role || '',
+                              departmentOrClass: a.departmentOrClass || '',
+                              bio: a.bio || '',
+                            });
+                          }}
+                          title="Edit author"
+                          className="p-1.5 text-slate-400 hover:text-[#0B7A5A] cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await publicationsService.deleteAuthor(a.id);
+                            await onRefresh();
+                            flash('ok', 'Author profile deleted.');
+                          }}
+                          title="Delete author"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await publicationsService.deleteAuthor(a.id);
-                    await onRefresh();
-                    flash('ok', 'Author profile deleted.');
-                  }}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

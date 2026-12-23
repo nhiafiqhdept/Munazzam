@@ -29,7 +29,6 @@ import {
 } from '../../types';
 import {
   PUBLICATION_FORMAT_LABELS,
-  formatStudentAgeBadge,
   formatEditorialDate,
   buildReadingArenaUrl,
   detectTextDirection,
@@ -413,7 +412,6 @@ export const ArchivalReader: React.FC<ArchivalReaderProps> = ({
       <header className="max-w-3xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-8 text-center space-y-5">
         <div className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${paperTheme === 'night' ? 'text-emerald-400' : 'text-[#0B7A5A]'}`}>
           {PUBLICATION_FORMAT_LABELS[publication.format]}
-          {formatStudentAgeBadge(publication) ? ` · ${formatStudentAgeBadge(publication)}` : ''}
           {category || publication.categoryName ? ` · ${category?.name || publication.categoryName}` : ''}
           {issue ? ` · Vol. ${issue.volume}, No. ${issue.issueNumber}` : ''}
           {publication.accessionId ? ` · ${publication.accessionId}` : ''}

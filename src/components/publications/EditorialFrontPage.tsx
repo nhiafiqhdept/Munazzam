@@ -26,18 +26,18 @@ import {
   OutreachCampaign,
   PublicationFormat,
   PublicationLanguage,
-  StudentAgeGroup,
+  PublicationSettings,
+  CustomPublicationSection,
 } from '../../types';
 import {
   PUBLICATION_FORMAT_LABELS,
   PUBLICATION_LANGUAGES,
-  STUDENT_AGE_GROUPS,
-  formatStudentAgeBadge,
   formatEditorialDate,
   detectTextDirection,
   getOfflineArticles,
   removeArticleOffline,
   downloadIssueAnthologyPdf,
+  sanitizeSafeUrl,
 } from '../../utils/publicationUtils';
 import { publicationsService } from '../../services/publicationsService';
 import { getFallbackCoverForFormat } from './pubMediaAssets';
@@ -60,6 +60,7 @@ interface EditorialFrontPageProps {
   onOpenPdfTemplate?: (pub: Publication) => void;
   onLiked?: (pubId: string, newCount: number) => void;
   defaultShelf?: 'archive' | 'issues' | 'outreach' | 'offline';
+  settings?: PublicationSettings | null;
 }
 
 export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
@@ -80,15 +81,82 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
   onOpenPdfTemplate,
   onLiked,
   defaultShelf = 'archive',
+  settings,
 }) => {
+  const secCfg = settings?.sectionConfig || {};
+  const showCfpRibbon = secCfg.showCfpRibbon !== false;
+  const showCoverStory = secCfg.showCoverStory !== false;
+  const showFeatured = secCfg.showFeatured !== false;
+  const showArchiveShelf = secCfg.showArchiveShelf !== false;
+  const showIssuesShelf = secCfg.showIssuesShelf !== false;
+  const showOutreachShelf = secCfg.showOutreachShelf !== false;
+  const showOfflineShelf = secCfg.showOfflineShelf !== false;
+  const showEditorialBoard = secCfg.showEditorialBoard !== false;
+
+  const availableFormats: PublicationFormat[] =
+    Array.isArray(settings?.enabledFormats) && settings!.enabledFormats!.length > 0
+      ? settings!.enabledFormats!
+      : (Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[]);
+
+  const customSections = useMemo(
+    () => (Array.isArray(settings?.customSections) ? settings!.customSections!.filter((s) => s.visible) : []),
+    [settings?.customSections]
+  );
+
+  const visibleShelfTabs = useMemo(() => {
+    const tabs: { id: 'archive' | 'issues' | 'outreach' | 'offline'; label: string }[] = [];
+    if (showArchiveShelf) {
+      tabs.push({
+        id: 'archive',
+        label: `${secCfg.archiveTabLabel?.trim() || 'Archive Index'} (${publications.filter((p) => p.status === 'published').length})`,
+      });
+    }
+    if (showIssuesShelf) {
+      tabs.push({
+        id: 'issues',
+        label: `${secCfg.issuesTabLabel?.trim() || 'Issues & Volumes'} (${issues.filter((i) => i.status === 'published').length})`,
+      });
+    }
+    if (showOutreachShelf) {
+      tabs.push({
+        id: 'outreach',
+        label: `${secCfg.outreachTabLabel?.trim() || 'Outreach Reports'} (${outreach.length})`,
+      });
+    }
+    if (showOfflineShelf) {
+      tabs.push({
+        id: 'offline',
+        label: `${secCfg.offlineTabLabel?.trim() || 'Saved Offline'} (${getOfflineArticles().length})`,
+      });
+    }
+    return tabs;
+  }, [
+    showArchiveShelf,
+    showIssuesShelf,
+    showOutreachShelf,
+    showOfflineShelf,
+    secCfg.archiveTabLabel,
+    secCfg.issuesTabLabel,
+    secCfg.outreachTabLabel,
+    secCfg.offlineTabLabel,
+    publications,
+    issues,
+    outreach.length,
+  ]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<'all' | PublicationFormat>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [languageFilter, setLanguageFilter] = useState<'all' | PublicationLanguage>('all');
-  const [ageGroupFilter, setAgeGroupFilter] = useState<'all' | StudentAgeGroup>('all');
   const [yearFilter, setYearFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'popular'>('newest');
-  const [activeShelf, setActiveShelf] = useState<'archive' | 'issues' | 'outreach' | 'offline'>(defaultShelf);
+  const [activeShelf, setActiveShelf] = useState<'archive' | 'issues' | 'outreach' | 'offline'>(() => {
+    if (defaultShelf === 'archive' && !showArchiveShelf && visibleShelfTabs[0]) return visibleShelfTabs[0].id;
+    if (defaultShelf === 'issues' && !showIssuesShelf && visibleShelfTabs[0]) return visibleShelfTabs[0].id;
+    if (defaultShelf === 'outreach' && !showOutreachShelf && visibleShelfTabs[0]) return visibleShelfTabs[0].id;
+    if (defaultShelf === 'offline' && !showOfflineShelf && visibleShelfTabs[0]) return visibleShelfTabs[0].id;
+    return defaultShelf;
+  });
   const [selectedAuthor, setSelectedAuthor] = useState<PublicationAuthor | null>(null);
   const [offlineRefresh, setOfflineRefresh] = useState(0);
   const [downloadingIssueId, setDownloadingIssueId] = useState<string | null>(null);
@@ -203,20 +271,6 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
       if (formatFilter !== 'all' && p.format !== formatFilter) return false;
       if (categoryFilter !== 'all' && p.categoryId !== categoryFilter) return false;
       if (languageFilter !== 'all' && p.language !== languageFilter) return false;
-      if (ageGroupFilter !== 'all') {
-        const derived =
-          p.studentAgeGroup ||
-          (typeof p.studentAge === 'number'
-            ? p.studentAge <= 12
-              ? '10-12'
-              : p.studentAge <= 15
-              ? '13-15'
-              : p.studentAge <= 18
-              ? '16-18'
-              : '19-20'
-            : undefined);
-        if (derived !== ageGroupFilter) return false;
-      }
       if (yearFilter !== 'all' && p.academicYear !== yearFilter) return false;
       if (q) {
         const hay = `${p.title} ${p.deck || ''} ${(p.authorDisplayNames || []).join(' ')} ${(p.keywords || []).join(' ')} ${p.accessionId || ''}`.toLowerCase();
@@ -235,7 +289,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
       const db = b.publishedAt || b.createdAt || '';
       return sortBy === 'oldest' ? da.localeCompare(db) : db.localeCompare(da);
     });
-  }, [publishedList, searchQuery, formatFilter, categoryFilter, languageFilter, ageGroupFilter, yearFilter, sortBy]);
+  }, [publishedList, searchQuery, formatFilter, categoryFilter, languageFilter, yearFilter, sortBy]);
 
   const offlineArticles = useMemo(() => {
     void offlineRefresh;
@@ -290,10 +344,82 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
     );
   };
 
+  const renderCustomSections = (placement: CustomPublicationSection['placement']) => {
+    const items = customSections.filter((s) => s.placement === placement);
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-4">
+        {items.map((sec) => {
+          const safeImg = sanitizeSafeUrl(sec.imageUrl);
+          const safeHref = sanitizeSafeUrl(sec.linkUrl);
+          const toneClass =
+            sec.tone === 'emerald'
+              ? 'bg-[#064E3B] text-white border-[#064E3B]'
+              : sec.tone === 'navy'
+              ? 'bg-[#0F2744] text-white border-[#0F2744]'
+              : sec.tone === 'white'
+              ? 'bg-white text-slate-900 border-stone-200'
+              : 'bg-[#FAF7F0] text-slate-900 border-stone-200';
+          const isDark = sec.tone === 'emerald' || sec.tone === 'navy';
+          return (
+            <section
+              key={sec.id}
+              className={`rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row gap-6 items-start md:items-center ${toneClass}`}
+            >
+              {safeImg && (
+                <div className="w-full md:w-56 aspect-[16/9] rounded-xl overflow-hidden shrink-0 border border-black/10">
+                  <img
+                    src={safeImg}
+                    alt={sec.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+              <div className="flex-1 space-y-2 min-w-0">
+                {sec.eyebrow && (
+                  <p className={`text-[11px] font-bold uppercase tracking-[0.14em] ${isDark ? 'text-amber-200' : 'text-[#0B7A5A]'}`}>
+                    {sec.eyebrow}
+                  </p>
+                )}
+                <h3 className={`font-editorial-display text-2xl sm:text-3xl leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {sec.title}
+                </h3>
+                {sec.body && (
+                  <p className={`font-editorial-body text-sm leading-relaxed whitespace-pre-line ${isDark ? 'text-slate-100' : 'text-slate-600'}`}>
+                    {sec.body}
+                  </p>
+                )}
+              </div>
+              {safeHref && sec.linkLabel && (
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`shrink-0 px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                    isDark
+                      ? 'bg-white text-slate-900 hover:bg-stone-100'
+                      : 'bg-slate-900 text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <span>{sec.linkLabel}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-10 pb-10">
+      {/* Admin Custom Top Sections */}
+      {renderCustomSections('top')}
+
       {/* Open Call for Papers Ribbon */}
-      {openCfps.length > 0 && (
+      {showCfpRibbon && openCfps.length > 0 && (
         <section className="border-y border-stone-200 bg-[#FAF7F0] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B7A5A]">
@@ -365,7 +491,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
       )}
 
       {/* TIER 1: LEAD COVER STORY */}
-      {leadStory && (
+      {showCoverStory && leadStory && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pb-10 border-b border-stone-200">
           <button
             type="button"
@@ -434,12 +560,6 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
               </button>
               <span>·</span>
               <span>{PUBLICATION_FORMAT_LABELS[leadStory.format]}</span>
-              {formatStudentAgeBadge(leadStory) && (
-                <>
-                  <span>·</span>
-                  <span className="text-[#0B7A5A] font-semibold">{formatStudentAgeBadge(leadStory)}</span>
-                </>
-              )}
               <span>·</span>
               <span>{formatEditorialDate(leadStory.publishedAt || leadStory.createdAt)}</span>
               {leadStory.readTimeMin ? (
@@ -506,11 +626,15 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
       )}
 
       {/* TIER 2: FEATURED STORIES */}
-      {featuredStories.length > 0 && (
+      {showFeatured && featuredStories.length > 0 && (
         <section className="space-y-5 pb-10 border-b border-stone-200">
           <div className="flex items-baseline justify-between gap-4">
-            <h3 className="font-editorial-display text-2xl text-slate-900">Featured Selections</h3>
-            <span className="text-xs text-slate-500">Curated essays, research &amp; outreach reports</span>
+            <h3 className="font-editorial-display text-2xl text-slate-900">
+              {secCfg.featuredTitle?.trim() || 'Featured Selections'}
+            </h3>
+            <span className="text-xs text-slate-500">
+              {secCfg.featuredSubtitle?.trim() || 'Curated essays, stories, writings & outreach reports'}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
@@ -540,7 +664,6 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
 
                   <div className="text-[11px] font-medium text-slate-500 mb-1.5">
                     {PUBLICATION_FORMAT_LABELS[pub.format]}
-                    {formatStudentAgeBadge(pub) ? ` · ${formatStudentAgeBadge(pub)}` : ''}
                     {cat || pub.categoryName ? ` · ${cat?.name || pub.categoryName}` : ''}
                     {pub.language !== 'English' ? ` · ${pub.language}` : ''}
                   </div>
@@ -614,20 +737,19 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         </section>
       )}
 
+      {/* Admin Custom Middle Sections */}
+      {renderCustomSections('middle')}
+
       {/* TIER 3: ARCHIVE INDEX / ISSUES / OUTREACH / OFFLINE */}
+      {visibleShelfTabs.length > 0 && (
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-3">
           <div className="flex items-center gap-5 overflow-x-auto">
-            {[
-              { id: 'archive', label: `Archive Index (${publishedList.length})` },
-              { id: 'issues', label: `Issues & Volumes (${issues.filter((i) => i.status === 'published').length})` },
-              { id: 'outreach', label: `Outreach Reports (${outreach.length})` },
-              { id: 'offline', label: `Saved Offline (${offlineArticles.length})` },
-            ].map((tab) => (
+            {visibleShelfTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveShelf(tab.id as any)}
+                onClick={() => setActiveShelf(tab.id)}
                 className={`text-xs sm:text-sm font-semibold whitespace-nowrap pb-2 -mb-[13px] border-b-2 transition-colors cursor-pointer tabular-nums ${
                   activeShelf === tab.id
                     ? 'border-[#0B7A5A] text-slate-900'
@@ -653,13 +775,13 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         {activeShelf === 'archive' && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-              <div className="lg:col-span-3 relative">
+              <div className="lg:col-span-4 relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search title, author, keyword..."
+                  placeholder="Search title, author, keyword, or accession ID..."
                   className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#0B7A5A]"
                 />
               </div>
@@ -670,19 +792,8 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
                 className="lg:col-span-2 px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg"
               >
                 <option value="all">All Formats</option>
-                {(Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[]).map((fmt) => (
+                {availableFormats.map((fmt) => (
                   <option key={fmt} value={fmt}>{PUBLICATION_FORMAT_LABELS[fmt]}</option>
-                ))}
-              </select>
-
-              <select
-                value={ageGroupFilter}
-                onChange={(e) => setAgeGroupFilter(e.target.value as any)}
-                className="lg:col-span-2 px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg"
-              >
-                <option value="all">All Ages (10–20)</option>
-                {STUDENT_AGE_GROUPS.map((grp) => (
-                  <option key={grp.value} value={grp.value}>{grp.label}</option>
                 ))}
               </select>
 
@@ -700,9 +811,9 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
               <select
                 value={languageFilter}
                 onChange={(e) => setLanguageFilter(e.target.value as any)}
-                className="lg:col-span-1 px-2.5 py-2 text-xs bg-white border border-stone-200 rounded-lg"
+                className="lg:col-span-2 px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg"
               >
-                <option value="all">All Lang.</option>
+                <option value="all">All Languages</option>
                 {PUBLICATION_LANGUAGES.map((lang) => (
                   <option key={lang} value={lang}>{lang}</option>
                 ))}
@@ -763,7 +874,6 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
                         </div>
                         <div>
                           {PUBLICATION_FORMAT_LABELS[pub.format]}
-                          {formatStudentAgeBadge(pub) ? ` · ${formatStudentAgeBadge(pub)}` : ''}
                           {pub.language !== 'English' ? ` · ${pub.language}` : ''}
                         </div>
                         {pub.accessionId && (
@@ -995,12 +1105,15 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* Editorial Board */}
-      {authors.length > 0 && (
+      {showEditorialBoard && authors.length > 0 && (
         <section className="pt-8 border-t border-stone-200 space-y-4">
           <div className="flex items-baseline justify-between">
-            <h3 className="font-editorial-display text-2xl text-slate-900">Editorial Board &amp; Contributors</h3>
+            <h3 className="font-editorial-display text-2xl text-slate-900">
+              {secCfg.editorialBoardTitle?.trim() || 'Editorial Board & Contributors'}
+            </h3>
             <span className="text-xs text-slate-500 tabular-nums">{authors.length} profiles</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1021,6 +1134,9 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
           </div>
         </section>
       )}
+
+      {/* Admin Custom Bottom Sections */}
+      {renderCustomSections('bottom')}
 
       {/* Author Portfolio Modal */}
       {selectedAuthor && (

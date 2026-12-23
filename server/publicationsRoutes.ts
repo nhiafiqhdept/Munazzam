@@ -593,6 +593,12 @@ export function registerPublicationsRoutes(app: express.Express, deps: RegisterP
       openSubmissionsEnabled: rawSettings?.openSubmissionsEnabled ?? true,
       commentsEnabled: rawSettings?.commentsEnabled ?? false,
       autoAwardPointsDefault: false,
+      ...(rawSettings?.heroEyebrow ? { heroEyebrow: rawSettings.heroEyebrow } : {}),
+      ...(rawSettings?.heroTitle ? { heroTitle: rawSettings.heroTitle } : {}),
+      ...(rawSettings?.heroSubtitle ? { heroSubtitle: rawSettings.heroSubtitle } : {}),
+      ...(Array.isArray(rawSettings?.enabledFormats) ? { enabledFormats: rawSettings.enabledFormats } : {}),
+      ...(rawSettings?.sectionConfig ? { sectionConfig: rawSettings.sectionConfig } : {}),
+      ...(Array.isArray(rawSettings?.customSections) ? { customSections: rawSettings.customSections } : {}),
       updatedAt: rawSettings?.updatedAt || new Date().toISOString(),
     };
 

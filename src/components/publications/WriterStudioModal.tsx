@@ -19,8 +19,6 @@ import {
 import {
   PUBLICATION_FORMAT_LABELS,
   PUBLICATION_LANGUAGES,
-  STUDENT_AGES,
-  getAgeGroupForAge,
   calculateReadTimeMinutes,
   detectTextDirection,
   parseSafeMarkdown,
@@ -38,6 +36,7 @@ interface WriterStudioModalProps {
   defaultCfpId?: string;
   defaultProgramId?: string;
   defaultFormat?: PublicationFormat;
+  enabledFormats?: PublicationFormat[];
   portalToken?: string;
   onClose: () => void;
   onSubmitted?: (trackingCode: string) => void;
@@ -55,15 +54,19 @@ export const WriterStudioModal: React.FC<WriterStudioModalProps> = ({
   defaultCfpId,
   defaultProgramId,
   defaultFormat,
+  enabledFormats,
   portalToken,
   onClose,
   onSubmitted,
 }) => {
+  const formatChoices: PublicationFormat[] =
+    Array.isArray(enabledFormats) && enabledFormats.length > 0
+      ? enabledFormats
+      : (Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[]);
   const draftKey = `${DRAFT_KEY_PREFIX}${orgId}`;
   const [title, setTitle] = useState('');
   const [deck, setDeck] = useState('');
-  const [format, setFormat] = useState<PublicationFormat>(defaultFormat || 'article');
-  const [studentAge, setStudentAge] = useState<string>('');
+  const [format, setFormat] = useState<PublicationFormat>(defaultFormat || formatChoices[0] || 'article');
   const [language, setLanguage] = useState<PublicationLanguage>('English');
   const [categoryId, setCategoryId] = useState('');
   const [cfpId, setCfpId] = useState(defaultCfpId || '');
@@ -197,12 +200,6 @@ export const WriterStudioModal: React.FC<WriterStudioModalProps> = ({
         title: title.trim(),
         deck: deck.trim(),
         format,
-        ...(studentAge
-          ? {
-              studentAge: Number(studentAge),
-              studentAgeGroup: getAgeGroupForAge(Number(studentAge)),
-            }
-          : {}),
         categoryId: categoryId || 'general',
         categoryName: selectedCat?.name,
         language,
@@ -244,7 +241,6 @@ export const WriterStudioModal: React.FC<WriterStudioModalProps> = ({
       setCoverUrl('');
       setPdfUrl('');
       setKeywordsText('');
-      setStudentAge('');
       setDeclarationAccepted(false);
     }
     onClose();
@@ -326,7 +322,7 @@ export const WriterStudioModal: React.FC<WriterStudioModalProps> = ({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <div className="md:col-span-6">
+              <div className="md:col-span-8">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Title *</label>
                 <input
                   type="text"
@@ -345,23 +341,8 @@ export const WriterStudioModal: React.FC<WriterStudioModalProps> = ({
                   onChange={(e) => setFormat(e.target.value as PublicationFormat)}
                   className="w-full px-3 py-2.5 bg-white border border-stone-300 rounded-lg text-xs"
                 >
-                  {(Object.keys(PUBLICATION_FORMAT_LABELS) as PublicationFormat[]).map((f) => (
+                  {formatChoices.map((f) => (
                     <option key={f} value={f}>{PUBLICATION_FORMAT_LABELS[f]}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Student Age</label>
-                <select
-                  value={studentAge}
-                  onChange={(e) => setStudentAge(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-white border border-stone-300 rounded-lg text-xs"
-                >
-                  <option value="">Any / Not set</option>
-                  {STUDENT_AGES.map((age) => (
-                    <option key={age} value={String(age)}>
-                      Age {age}
-                    </option>
                   ))}
                 </select>
               </div>
