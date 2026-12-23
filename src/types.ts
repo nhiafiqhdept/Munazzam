@@ -497,12 +497,14 @@ export type FeaturedTier = 'lead' | 'featured' | 'standard';
 export interface Publication {
   id: string;
   orgId: string;
+  accountId?: string;
   accessionId?: string;
   trackingCode?: string;
   slug: string;
   title: string;
   deck: string;
   format: PublicationFormat;
+  customTypeLabel?: string;
   studentAge?: number;
   studentAgeGroup?: StudentAgeGroup;
   categoryId: string;
@@ -730,6 +732,7 @@ export interface PublicationReviewToken {
 export interface PublicationComment {
   id: string;
   orgId: string;
+  accountId?: string;
   publicationId: string;
   authorName: string;
   body: string;
@@ -805,6 +808,7 @@ export interface PublicationSettings {
   orgName?: string;
   collegeName?: string;
   enabledFormats?: PublicationFormat[];
+  customTypes?: string[];
   sectionConfig?: PublicationBuiltInSectionsConfig;
   customSections?: CustomPublicationSection[];
   updatedAt: string;

@@ -11,7 +11,7 @@ import {
   ArticlePdfTemplateStyle,
   PDF_TEMPLATE_CATALOG,
   PdfTemplateMeta,
-  PUBLICATION_FORMAT_LABELS,
+  getPublicationFormatLabel,
   buildCitation,
   buildReadingArenaUrl,
   detectTextDirection,
@@ -100,7 +100,7 @@ export const ArticlePdfTemplateModal: React.FC<ArticlePdfTemplateModalProps> = (
   const pubDateIso = publication.publishedAt || publication.createdAt;
   const pubDateLabel = formatEditorialDate(pubDateIso);
   const diaryDate = useMemo(() => formatDiaryDate(pubDateIso), [pubDateIso]);
-  const formatLabel = PUBLICATION_FORMAT_LABELS[publication.format] || 'Writing';
+  const formatLabel = getPublicationFormatLabel(publication);
 
   const shareUrl = buildReadingArenaUrl(publication.orgId, {
     pub: publication.slug || publication.id,

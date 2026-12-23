@@ -17,6 +17,8 @@ import {
   PublicationLanguage,
   StudentAgeGroup,
 } from '../types';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db as firestoreDb, cleanFirestorePayload } from '../lib/firebase';
 import { PUB_EDITORIAL_COVERS } from '../components/publications/pubMediaAssets';
 
 export interface PublicationsWorkspacePayload {
@@ -84,6 +86,32 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+const VALID_PUB_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
+
+async function fetchSettingsFromFirestore(orgId: string): Promise<PublicationSettings | null> {
+  if (!orgId || !VALID_PUB_ID_RE.test(orgId)) return null;
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'pub_settings', orgId));
+    if (!snap.exists()) return null;
+    return { ...(snap.data() as PublicationSettings), orgId };
+  } catch {
+    return null;
+  }
+}
+
+function pickNewerSettings(
+  a: PublicationSettings | null | undefined,
+  b: PublicationSettings | null | undefined
+): PublicationSettings | null {
+  if (a && !b) return a;
+  if (b && !a) return b;
+  if (!a && !b) return null;
+  const ta = a?.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+  const tb = b?.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+  if (Number.isFinite(tb) && (!Number.isFinite(ta) || tb >= ta)) return b!;
+  return a!;
+}
+
 export const publicationsService = {
   async uploadMedia(file: File, orgId: string): Promise<{ url: string; filename?: string; mimeType?: string; sizeBytes?: number }> {
     const formData = new FormData();
@@ -106,9 +134,10 @@ export const publicationsService = {
   },
 
   async fetchWorkspace(orgId: string, mode: 'public' | 'admin' = 'public'): Promise<PublicationsWorkspacePayload> {
-    const data = await apiJson<any>(
-      `/api/publications/workspace?orgId=${encodeURIComponent(orgId)}&mode=${mode}`
-    );
+    const [data, fsSettings] = await Promise.all([
+      apiJson<any>(`/api/publications/workspace?orgId=${encodeURIComponent(orgId)}&mode=${mode}`),
+      fetchSettingsFromFirestore(orgId),
+    ]);
     return {
       publications: Array.isArray(data.publications) ? data.publications : [],
       issues: Array.isArray(data.issues) ? data.issues : [],
@@ -117,7 +146,7 @@ export const publicationsService = {
       authors: Array.isArray(data.authors) ? data.authors : [],
       outreach: Array.isArray(data.outreach) ? data.outreach : [],
       stats: data.stats && !Array.isArray(data.stats) ? data.stats : null,
-      settings: data.settings || null,
+      settings: pickNewerSettings(data.settings || null, fsSettings),
       comments: Array.isArray(data.comments) ? data.comments : [],
       tokens: Array.isArray(data.tokens) ? data.tokens : [],
       auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
@@ -126,9 +155,10 @@ export const publicationsService = {
   },
 
   async fetchReadingArena(orgId: string): Promise<ReadingArenaPayload> {
-    const data = await apiJson<any>(
-      `/api/public/reading-arena/${encodeURIComponent(orgId)}`
-    );
+    const [data, fsSettings] = await Promise.all([
+      apiJson<any>(`/api/public/reading-arena/${encodeURIComponent(orgId)}`),
+      fetchSettingsFromFirestore(orgId),
+    ]);
     return {
       org: data.org || { id: orgId, name: 'Publications Reading Arena' },
       publications: Array.isArray(data.publications) ? data.publications : [],
@@ -138,7 +168,7 @@ export const publicationsService = {
       authors: Array.isArray(data.authors) ? data.authors : [],
       outreach: Array.isArray(data.outreach) ? data.outreach : [],
       stats: data.stats && !Array.isArray(data.stats) ? data.stats : null,
-      settings: data.settings || null,
+      settings: pickNewerSettings(data.settings || null, fsSettings),
     };
   },
 
@@ -401,12 +431,55 @@ export const publicationsService = {
     await apiJson(`/api/pub-comments/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
-  // Settings
+  // Settings (persisted to Firestore for durability across serverless cold starts, and mirrored to the API)
   async saveSettings(orgId: string, payload: Partial<PublicationSettings>): Promise<PublicationSettings> {
-    return apiJson<PublicationSettings>(`/api/pub-settings/${encodeURIComponent(orgId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
+    const now = new Date().toISOString();
+    let firestoreSaved: PublicationSettings | null = null;
+    let apiSaved: PublicationSettings | null = null;
+    let apiError: Error | null = null;
+    let firestoreError: Error | null = null;
+
+    if (auth.currentUser && VALID_PUB_ID_RE.test(orgId)) {
+      try {
+        const ref = doc(firestoreDb, 'pub_settings', orgId);
+        const fsPayload = cleanFirestorePayload({
+          orgId,
+          accountId: auth.currentUser.uid,
+          ...payload,
+          updatedAt: now,
+        });
+        await setDoc(ref, fsPayload, { merge: true });
+        const snap = await getDoc(ref);
+        firestoreSaved = snap.exists()
+          ? ({ ...(snap.data() as PublicationSettings), orgId } as PublicationSettings)
+          : ({ orgId, ...payload, updatedAt: now } as PublicationSettings);
+      } catch (err: any) {
+        firestoreError = err instanceof Error ? err : new Error(String(err));
+        console.warn('Firestore pub_settings save notice:', firestoreError.message);
+      }
+    }
+
+    try {
+      apiSaved = await apiJson<PublicationSettings>(`/api/pub-settings/${encodeURIComponent(orgId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...payload, updatedAt: now }),
+      });
+    } catch (err: any) {
+      apiError = err instanceof Error ? err : new Error(String(err));
+      console.warn('API pub-settings save notice:', apiError.message);
+    }
+
+    if (firestoreSaved && apiSaved) {
+      return { ...apiSaved, ...firestoreSaved, updatedAt: firestoreSaved.updatedAt || apiSaved.updatedAt || now };
+    }
+    if (firestoreSaved) return firestoreSaved;
+    if (apiSaved) return apiSaved;
+
+    const rawMsg = apiError?.message || firestoreError?.message || 'Could not save publication settings.';
+    if (rawMsg.includes('FUNCTION_INVOCATION_FAILED')) {
+      throw new Error('The server encountered an error while saving settings. Please redeploy the latest update or try again shortly.');
+    }
+    throw new Error(rawMsg);
   },
 
   // Explicit user-triggered starter collection (never runs on mount)

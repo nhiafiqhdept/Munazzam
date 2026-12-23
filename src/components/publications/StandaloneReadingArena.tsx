@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, PenTool, Share2, Check, AlertCircle } from 'lucide-react';
+import { BookOpen, Share2, Check } from 'lucide-react';
 import { Organization, Publication, PublicationBody } from '../../types';
-import {
-  publicationsService,
-  ReadingArenaPayload,
-} from '../../services/publicationsService';
-import { buildReadingArenaUrl, getOfflineArticles } from '../../utils/publicationUtils';
-import { EditorialFrontPage } from './EditorialFrontPage';
-import { ArchivalReader } from './ArchivalReader';
-import { WriterStudioModal } from './WriterStudioModal';
+import { buildReadingArenaUrl } from '../../utils/publicationUtils';
+import { simplePublicationsService } from '../../services/simplePublicationsService';
+import { SimpleReadingArenaGrid } from './SimpleReadingArenaGrid';
+import { SimpleArticleReader } from './SimpleArticleReader';
 import { ArticlePdfTemplateModal } from './ArticlePdfTemplateModal';
 
 interface StandaloneReadingArenaProps {
@@ -20,27 +16,33 @@ interface StandaloneReadingArenaProps {
 export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
   orgId,
   initialPubKey,
-  initialShelf = 'archive',
 }) => {
-  const [data, setData] = useState<ReadingArenaPayload | null>(null);
+  const [publications, setPublications] = useState<Publication[]>([]);
+  const [customTypes, setCustomTypes] = useState<string[]>([]);
+  const [orgMeta, setOrgMeta] = useState<{
+    id: string;
+    name: string;
+    college_name?: string;
+    logo?: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [activePub, setActivePub] = useState<Publication | null>(null);
   const [activeBody, setActiveBody] = useState<PublicationBody | null>(null);
+  const [loadingBody, setLoadingBody] = useState(false);
 
-  const [pdfModalPub, setPdfModalPub] = useState<Publication | null>(null);
-  const [pdfModalBody, setPdfModalBody] = useState<PublicationBody | null>(null);
-
-  const [writerOpen, setWriterOpen] = useState(false);
-  const [writerCfpId, setWriterCfpId] = useState<string | undefined>();
+  const [pdfPub, setPdfPub] = useState<Publication | null>(null);
+  const [pdfBody, setPdfBody] = useState<PublicationBody | null>(null);
   const [copiedArenaLink, setCopiedArenaLink] = useState(false);
 
   const loadArena = useCallback(async () => {
     setLoading(true);
     try {
-      const payload = await publicationsService.fetchReadingArena(orgId);
-      setData(payload);
+      const data = await simplePublicationsService.fetchSimpleArena(orgId);
+      setPublications(data.publications);
+      setCustomTypes(data.customTypes);
+      setOrgMeta(data.orgMeta);
       setError('');
     } catch (err: any) {
       setError(err?.message || 'This Reading Arena link is unavailable right now.');
@@ -55,263 +57,170 @@ export const StandaloneReadingArena: React.FC<StandaloneReadingArenaProps> = ({
 
   const openArticle = useCallback(async (pub: Publication) => {
     setActivePub(pub);
+    setActiveBody(null);
+    setLoadingBody(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    const body = await publicationsService.fetchPublicationBody(pub.id, 'public');
-    setActiveBody(body);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('pub', pub.slug || pub.id);
+      window.history.replaceState({}, '', url.toString());
+    }
+    try {
+      const body = await simplePublicationsService.fetchArticleBody(pub);
+      setActiveBody(body);
+    } finally {
+      setLoadingBody(false);
+    }
   }, []);
 
+  const handleBackToArena = useCallback(() => {
+    setActivePub(null);
+    setActiveBody(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('pub');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, []);
+
+  // Automatically jump directly into the requested article if ?pub= is present
   useEffect(() => {
-    if (!initialPubKey || !data?.publications?.length || activePub) return;
-    const matched = data.publications.find(
+    if (!initialPubKey || !publications.length || activePub) return;
+    const matched = publications.find(
       (p) => p.slug === initialPubKey || p.id === initialPubKey
     );
     if (matched) openArticle(matched);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPubKey, data?.publications?.length]);
+  }, [initialPubKey, publications.length]);
 
-  const openOfflineArticle = (pubId: string) => {
-    const found = getOfflineArticles().find((x) => x.publication.id === pubId);
-    if (!found) return;
-    setActivePub(found.publication);
-    setActiveBody(found.body);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const openPdf = async (pub: Publication) => {
+    setPdfPub(pub);
+    setPdfBody(activePub?.id === pub.id ? activeBody : null);
+    const body = await simplePublicationsService.fetchArticleBody(pub);
+    setPdfBody(body);
   };
 
-  const openPdfTemplate = async (pub: Publication) => {
-    setPdfModalPub(pub);
-    setPdfModalBody(activePub?.id === pub.id ? activeBody : null);
-    const body = await publicationsService.fetchPublicationBody(pub.id, 'public');
-    setPdfModalBody(body);
-  };
-
-  const handleLiked = useCallback((pubId: string, newCount: number) => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            publications: prev.publications.map((p) =>
-              p.id === pubId ? { ...p, appreciationsCount: newCount } : p
-            ),
-          }
-        : prev
+  const handleLikeChange = useCallback((pubId: string, newCount: number) => {
+    setPublications((prev) =>
+      prev.map((p) => (p.id === pubId ? { ...p, appreciationsCount: newCount } : p))
     );
     setActivePub((prev) =>
       prev && prev.id === pubId ? { ...prev, appreciationsCount: newCount } : prev
     );
-    setPdfModalPub((prev) =>
+    setPdfPub((prev) =>
       prev && prev.id === pubId ? { ...prev, appreciationsCount: newCount } : prev
     );
   }, []);
 
-  const arenaOrg: Organization = useMemo(
-    () => ({
-      id: data?.org.id || orgId,
-      name: data?.org.name || 'Reading Arena',
-      college_name: data?.org.college_name || '',
-      academic_year: data?.org.academic_year || '',
-      logo: data?.org.logo || '',
-      user_id: '',
-      created_at: '',
-      updated_at: '',
-    }),
-    [data?.org, orgId]
+  const org: Organization = useMemo(
+    () =>
+      ({
+        id: orgMeta?.id || orgId,
+        name: orgMeta?.name || 'Publications Reading Arena',
+        college_name: orgMeta?.college_name || '',
+        logo: orgMeta?.logo || '',
+        motto: '',
+        mission: '',
+        academic_year: String(new Date().getFullYear()),
+        created_at: '',
+        updated_at: '',
+      } as Organization),
+    [orgMeta, orgId]
   );
 
   const arenaUrl = buildReadingArenaUrl(orgId);
 
-  const handleCopyArenaLink = () => {
-    navigator.clipboard?.writeText(arenaUrl).then(() => {
-      setCopiedArenaLink(true);
-      setTimeout(() => setCopiedArenaLink(false), 1800);
-    });
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#FAF7F0] flex items-center justify-center p-6">
-        <div className="text-center space-y-3">
-          <div className="w-7 h-7 border-2 border-[#0B7A5A] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-slate-600">Opening Reading Arena...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="min-h-screen bg-[#FAF7F0] flex items-center justify-center p-6">
-        <div className="bg-white border border-stone-200 rounded-2xl p-8 max-w-md w-full text-center space-y-4">
-          <AlertCircle className="w-10 h-10 text-rose-600 mx-auto" />
-          <h1 className="font-editorial-display text-2xl text-slate-900">Reading Arena Unavailable</h1>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            {error || 'No public publications were found for this link.'}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const activeAuthor = activePub
-    ? data.authors.find(
-        (a) =>
-          (activePub.authorIds || []).includes(a.id) ||
-          (activePub.authorDisplayNames || []).includes(a.displayName)
-      ) || null
-    : null;
-  const activeCategory = activePub?.categoryId
-    ? data.categories.find((c) => c.id === activePub.categoryId) || null
-    : null;
-  const activeIssue = activePub?.issueId
-    ? data.issues.find((i) => i.id === activePub.issueId) || null
-    : null;
-
   return (
-    <div className="min-h-screen bg-[#FAF7F0] text-slate-900 flex flex-col">
-      {/* Standalone Reading Arena Masthead — intentionally isolated with no links to other app sections */}
-      <header className="no-print bg-white/95 backdrop-blur-xs border-b border-stone-200 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#FAF7F0] text-slate-900">
+      {/* Clean Public Masthead */}
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => {
-              setActivePub(null);
-              setActiveBody(null);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="text-left group cursor-pointer min-w-0"
+            onClick={handleBackToArena}
+            className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
           >
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B7A5A] inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {data.settings?.heroEyebrow || `${data.org.name} · Reading Arena`}
-              </span>
-            </p>
-            <div className="font-editorial-display text-lg sm:text-xl text-slate-900 leading-tight truncate group-hover:text-[#0B7A5A] transition-colors">
-              {data.settings?.heroTitle || 'Publications & Outreach'}
+            <div className="w-8 h-8 rounded-lg bg-[#0B7A5A] text-white flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-editorial-display text-lg text-slate-900 leading-none truncate">
+                {org.name}
+              </p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#0B7A5A] mt-0.5">
+                Reading Arena
+              </p>
             </div>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyArenaLink}
-              className="px-3 py-2 rounded-lg border border-stone-300 bg-white hover:border-[#0B7A5A] text-slate-700 hover:text-[#0B7A5A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              {copiedArenaLink ? <Check className="w-3.5 h-3.5 text-[#0B7A5A]" /> : <Share2 className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{copiedArenaLink ? 'Link Copied' : 'Share Arena'}</span>
-            </button>
-
-            {data.settings?.openSubmissionsEnabled !== false && (
-              <button
-                type="button"
-                onClick={() => {
-                  setWriterCfpId(undefined);
-                  setWriterOpen(true);
-                }}
-                className="px-3.5 py-2 bg-[#0B7A5A] hover:bg-[#096449] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <PenTool className="w-3.5 h-3.5" />
-                <span>Submit Writing</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(arenaUrl).then(() => {
+                setCopiedArenaLink(true);
+                setTimeout(() => setCopiedArenaLink(false), 2000);
+              });
+            }}
+            className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:border-[#0B7A5A] text-xs font-semibold text-slate-700 hover:text-[#0B7A5A] inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            {copiedArenaLink ? <Check className="w-3.5 h-3.5 text-[#0B7A5A]" /> : <Share2 className="w-3.5 h-3.5" />}
+            <span>{copiedArenaLink ? 'Copied' : 'Share Arena'}</span>
+          </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {activePub ? (
-          <ArchivalReader
-            publication={activePub}
-            body={activeBody}
-            author={activeAuthor}
-            category={activeCategory}
-            issue={activeIssue}
-            settings={data.settings}
-            org={arenaOrg}
-            onBack={() => {
-              setActivePub(null);
-              setActiveBody(null);
-            }}
-            onLiked={handleLiked}
-          />
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        {error ? (
+          <div className="max-w-md mx-auto bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-2">
+            <h2 className="font-editorial-display text-2xl text-slate-900">Reading Arena unavailable</h2>
+            <p className="text-xs text-slate-600">{error}</p>
+          </div>
+        ) : activePub ? (
+          <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-10">
+            <SimpleArticleReader
+              publication={activePub}
+              body={activeBody}
+              loadingBody={loadingBody}
+              org={org}
+              isAdmin={false}
+              onBack={handleBackToArena}
+              onOpenPdf={openPdf}
+              onLikeChange={handleLikeChange}
+            />
+          </div>
         ) : (
-          <div className="space-y-6">
-            <div className="border-b border-stone-200 pb-5 space-y-1.5">
-              <h1 className="font-editorial-display text-3xl sm:text-5xl text-slate-900 tracking-tight leading-[1.08]">
-                {data.settings?.heroTitle || data.org.name}
+          <div className="space-y-8">
+            <div className="space-y-1.5">
+              <h1 className="font-editorial-display text-3xl sm:text-5xl text-slate-900 tracking-tight">
+                Published Writings
               </h1>
-              <p className="font-editorial-body text-sm text-slate-600 max-w-2xl">
-                {data.settings?.heroSubtitle ||
-                  `${data.org.college_name ? `${data.org.college_name} — ` : ''}Open public reading arena for stories, student writings, diaries, essays, research papers, and outreach reports.`}
+              <p className="text-sm text-slate-600 max-w-2xl">
+                Read any article directly, download a well-structured PDF copy, leave a like, or share a comment with the author.
               </p>
             </div>
 
-            <EditorialFrontPage
-              org={arenaOrg}
-              publications={data.publications}
-              issues={data.issues}
-              categories={data.categories}
-              cfps={data.cfps}
-              authors={data.authors}
-              outreach={data.outreach}
-              settings={data.settings}
+            <SimpleReadingArenaGrid
+              publications={publications}
+              customTypes={customTypes}
+              loading={loading}
               isAdmin={false}
-              defaultShelf={initialShelf}
-              onOpenArticle={openArticle}
-              onOpenOfflineArticle={openOfflineArticle}
-              onOpenWriter={(cfpId) => {
-                setWriterCfpId(cfpId);
-                setWriterOpen(true);
-              }}
-              onOpenPdfTemplate={openPdfTemplate}
-              onLiked={handleLiked}
+              onRead={openArticle}
+              onOpenPdf={openPdf}
+              onLikeChange={handleLikeChange}
             />
           </div>
         )}
       </main>
 
-      <footer className="no-print border-t border-stone-200 bg-white/80 py-6 text-center text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span className="font-medium text-slate-700">
-            {data.org.name}
-            {data.org.college_name ? ` • ${data.org.college_name}` : ''}
-          </span>
-          <span className="text-[11px] text-slate-400">
-            Independent Public Reading Arena • Stories, Writings, Diaries &amp; Outreach
-          </span>
-        </div>
-      </footer>
-
-      <WriterStudioModal
-        isOpen={writerOpen}
-        orgId={arenaOrg.id}
-        orgName={arenaOrg.name}
-        categories={data.categories}
-        cfps={data.cfps}
-        programs={[]}
-        enabledFormats={data.settings?.enabledFormats}
-        defaultCfpId={writerCfpId}
-        onClose={() => setWriterOpen(false)}
-      />
-
-      {pdfModalPub && (
+      {pdfPub && (
         <ArticlePdfTemplateModal
-          isOpen={Boolean(pdfModalPub)}
-          publication={pdfModalPub}
-          body={pdfModalBody}
-          org={arenaOrg}
-          issue={
-            pdfModalPub.issueId
-              ? data.issues.find((i) => i.id === pdfModalPub.issueId) || null
-              : null
-          }
-          category={
-            pdfModalPub.categoryId
-              ? data.categories.find((c) => c.id === pdfModalPub.categoryId) || null
-              : null
-          }
+          isOpen={Boolean(pdfPub)}
+          publication={pdfPub}
+          body={pdfBody}
+          org={org}
           onClose={() => {
-            setPdfModalPub(null);
-            setPdfModalBody(null);
+            setPdfPub(null);
+            setPdfBody(null);
           }}
         />
       )}

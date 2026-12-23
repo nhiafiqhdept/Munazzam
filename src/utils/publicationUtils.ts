@@ -30,6 +30,30 @@ export const PUBLICATION_FORMAT_LABELS: Record<PublicationFormat, string> = {
   audio_video: 'Audio / Video',
 };
 
+export function getPublicationFormatLabel(
+  pub?: Pick<Publication, 'format' | 'customTypeLabel'> | null
+): string {
+  if (!pub) return 'Writing';
+  if (pub.customTypeLabel && pub.customTypeLabel.trim()) {
+    return pub.customTypeLabel.trim();
+  }
+  const builtIn = (PUBLICATION_FORMAT_LABELS as Record<string, string>)[pub.format];
+  if (builtIn) return builtIn;
+  return String(pub.format || 'Writing')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function slugifyWritingType(label: string): string {
+  return String(label || 'writing')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 48) || 'writing';
+}
+
 export const STUDENT_AGE_GROUPS: { value: StudentAgeGroup; label: string }[] = [
   { value: '10-12', label: 'Ages 10–12' },
   { value: '13-15', label: 'Ages 13–15' },
@@ -1406,7 +1430,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFontSize(10);
     pdf.setTextColor(...palette.accent);
     pdf.text(
-      [PUBLICATION_FORMAT_LABELS[pub.format] || 'Story', catLabel].filter(Boolean).join('  ·  '),
+      [getPublicationFormatLabel(pub), catLabel].filter(Boolean).join('  ·  '),
       w / 2,
       y,
       { align: 'center' }
@@ -1493,7 +1517,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFont('times', 'italic');
     pdf.setFontSize(9.5);
     pdf.setTextColor(...palette.accent);
-    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format] || 'Poetry', catLabel].filter(Boolean).join('  ·  '), w / 2, y, { align: 'center' });
+    pdf.text([getPublicationFormatLabel(pub), catLabel].filter(Boolean).join('  ·  '), w / 2, y, { align: 'center' });
     y += 10;
 
     pdf.setFont('times', 'bold');
@@ -1526,7 +1550,7 @@ export async function downloadArticleTemplatePdf(
     pdf.text(org.name.toUpperCase(), marginX, y);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(...palette.muted);
-    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], pubDateLabel].filter(Boolean).join('  ·  ').toUpperCase(), w - marginX, y, { align: 'right' });
+    pdf.text([getPublicationFormatLabel(pub), pubDateLabel].filter(Boolean).join('  ·  ').toUpperCase(), w - marginX, y, { align: 'right' });
     y += 4;
     pdf.setDrawColor(...palette.rule);
     pdf.setLineWidth(0.25);
@@ -1572,7 +1596,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
     pdf.text(
-      [PUBLICATION_FORMAT_LABELS[pub.format], catLabel, issueLabel]
+      [getPublicationFormatLabel(pub), catLabel, issueLabel]
         .filter(Boolean)
         .join('   ·   ')
         .toUpperCase(),
@@ -1703,7 +1727,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
-    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
+    pdf.text([getPublicationFormatLabel(pub), catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
     y += 7;
 
     pdf.setFont('times', 'bold');
@@ -1743,7 +1767,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
-    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
+    pdf.text([getPublicationFormatLabel(pub), catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
     y += 7;
 
     pdf.setFont('times', 'bold');
@@ -1784,7 +1808,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
-    const kicker = [PUBLICATION_FORMAT_LABELS[pub.format], catLabel, pub.language !== 'English' ? pub.language : '', pub.accessionId]
+    const kicker = [getPublicationFormatLabel(pub), catLabel, pub.language !== 'English' ? pub.language : '', pub.accessionId]
       .filter(Boolean)
       .join('   ·   ')
       .toUpperCase();

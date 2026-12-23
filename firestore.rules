@@ -224,18 +224,34 @@ service cloud.firestore {
       return data.accountId is string &&
         data.orgId is string &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
-        data.format in ['article', 'essay', 'poetry', 'research', 'newsletter', 'outreach', 'press_clipping', 'audio_video'] &&
+        data.format is string && data.format.size() >= 1 && data.format.size() <= 64 &&
         data.status in ['draft', 'submitted', 'under_review', 'changes_required', 'faculty_endorsed', 'scheduled', 'published', 'rejected', 'archived'] &&
-        (!('deck' in data) || (data.deck is string && data.deck.size() <= 600)) &&
+        (!('deck' in data) || (data.deck is string && data.deck.size() <= 1000)) &&
+        (!('customTypeLabel' in data) || (data.customTypeLabel is string && data.customTypeLabel.size() <= 64)) &&
         (!('keywords' in data) || (data.keywords is list && data.keywords.size() <= 15)) &&
         data.accountId == request.auth.uid;
+    }
+
+    function isValidPublicEngagementUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let oldLikes = ('appreciationsCount' in resource.data && resource.data.appreciationsCount is int) ? resource.data.appreciationsCount : 0;
+      let newLikes = ('appreciationsCount' in request.resource.data && request.resource.data.appreciationsCount is int) ? request.resource.data.appreciationsCount : oldLikes;
+      let oldViews = ('viewsCount' in resource.data && resource.data.viewsCount is int) ? resource.data.viewsCount : 0;
+      let newViews = ('viewsCount' in request.resource.data && request.resource.data.viewsCount is int) ? request.resource.data.viewsCount : oldViews;
+      return resource.data.status == 'published' &&
+        affected.hasOnly(['appreciationsCount', 'viewsCount']) &&
+        newLikes >= 0 && newLikes >= oldLikes - 1 && newLikes <= oldLikes + 1 &&
+        newViews >= 0 && newViews >= oldViews && newViews <= oldViews + 1;
     }
 
     match /publications/{publicationId} {
       allow get: if isValidPubId(publicationId) && (resource.data.status == 'published' || isPubOwner(resource.data));
       allow list: if resource.data.status == 'published' || isPubOwner(resource.data);
       allow create: if isValidPubId(publicationId) && isValidPublicationDoc(request.resource.data);
-      allow update: if isValidPubId(publicationId) && isPubOwner(resource.data) && isValidPublicationDoc(request.resource.data);
+      allow update: if isValidPubId(publicationId) && (
+        (isPubOwner(resource.data) && isValidPublicationDoc(request.resource.data)) ||
+        isValidPublicEngagementUpdate()
+      );
       allow delete: if isValidPubId(publicationId) && isPubOwner(resource.data);
 
       match /revisions/{revisionId} {
@@ -313,10 +329,29 @@ service cloud.firestore {
       allow update: if isValidPubId(tokenId) && isPubOwner(resource.data);
     }
 
+    function isValidPublicComment(commentId, data) {
+      return isValidPubId(commentId) &&
+        data.keys().hasAll(['id', 'orgId', 'publicationId', 'accountId', 'authorName', 'body', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'orgId', 'publicationId', 'accountId', 'authorName', 'body', 'status', 'createdAt']) &&
+        data.id == commentId &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 128 &&
+        data.publicationId is string && isValidPubId(data.publicationId) &&
+        data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.status == 'approved' &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 48 &&
+        exists(/databases/$(database)/documents/publications/$(data.publicationId)) &&
+        get(/databases/$(database)/documents/publications/$(data.publicationId)).data.status == 'published' &&
+        get(/databases/$(database)/documents/publications/$(data.publicationId)).data.accountId == data.accountId;
+    }
+
     match /pub_comments/{commentId} {
       allow get: if isValidPubId(commentId) && (resource.data.status == 'approved' || isPubOwner(resource.data));
       allow list: if resource.data.status == 'approved' || isPubOwner(resource.data);
-      allow create: if isValidPubId(commentId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow create: if isValidPublicComment(commentId, request.resource.data) || (
+        isValidPubId(commentId) && request.auth != null && request.resource.data.accountId == request.auth.uid
+      );
       allow update, delete: if isValidPubId(commentId) && isPubOwner(resource.data);
     }
 

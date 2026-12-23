@@ -194,68 +194,73 @@ export function registerPublicationsRoutes(app: express.Express, deps: RegisterP
 
   // ==================== FULL SNAPSHOT / BOOTSTRAP FOR ORG ====================
   app.get('/api/publications/workspace', (req: Request, res: Response) => {
-    const orgId = String(req.query.orgId || '');
-    if (!orgId) return res.status(400).json({ error: 'orgId is required' });
-    const db = ensurePubArrays(readDB());
-    const includePrivate = req.query.mode !== 'public';
+    try {
+      const orgId = String(req.query.orgId || '');
+      if (!orgId) return res.status(400).json({ error: 'orgId is required' });
+      const db = ensurePubArrays(readDB());
+      const includePrivate = req.query.mode !== 'public';
 
-    const pubs = db.publications
-      .filter((p: any) => p.orgId === orgId && (includePrivate || p.status === 'published'))
-      .sort((a: any, b: any) => new Date(b.publishedAt || b.createdAt).getTime() - new Date(a.publishedAt || a.createdAt).getTime());
+      const pubs = db.publications
+        .filter((p: any) => p.orgId === orgId && (includePrivate || p.status === 'published'))
+        .sort((a: any, b: any) => new Date(b.publishedAt || b.createdAt).getTime() - new Date(a.publishedAt || a.createdAt).getTime());
 
-    const issues = db.pub_issues
-      .filter((i: any) => i.orgId === orgId && (includePrivate || i.status === 'published'))
-      .sort((a: any, b: any) => new Date(b.releaseDate || b.createdAt).getTime() - new Date(a.releaseDate || a.createdAt).getTime());
+      const issues = db.pub_issues
+        .filter((i: any) => i.orgId === orgId && (includePrivate || i.status === 'published'))
+        .sort((a: any, b: any) => new Date(b.releaseDate || b.createdAt).getTime() - new Date(a.releaseDate || a.createdAt).getTime());
 
-    const categories = db.pub_categories
-      .filter((c: any) => c.orgId === orgId)
-      .sort((a: any, b: any) => (a.displayOrder || 0) - (b.displayOrder || 0));
-
-    const cfps = db.pub_cfps
-      .filter((c: any) => c.orgId === orgId && (includePrivate || c.status === 'open'))
-      .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    const authors = db.pub_authors.filter((a: any) => a.orgId === orgId);
-
-    const outreach = db.pub_outreach
-      .filter((o: any) => o.orgId === orgId && (includePrivate || o.status === 'published'))
-      .sort((a: any, b: any) => new Date(b.dateStart || b.createdAt).getTime() - new Date(a.dateStart || a.createdAt).getTime());
-
-    const stats = recomputePubStats(db, orgId);
-    const settings = db.pub_settings.find((s: any) => s.orgId === orgId) || {
-      orgId,
-      openSubmissionsEnabled: true,
-      commentsEnabled: false,
-      autoAwardPointsDefault: true,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const response: any = {
-      publications: pubs,
-      issues,
-      categories,
-      cfps,
-      authors,
-      outreach,
-      stats,
-      settings,
-    };
-
-    if (includePrivate) {
-      response.comments = db.pub_comments
+      const categories = db.pub_categories
         .filter((c: any) => c.orgId === orgId)
-        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      response.tokens = db.pub_review_tokens
-        .filter((t: any) => t.orgId === orgId)
-        .map(({ tokenHash, ...safe }: any) => safe)
-        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      response.auditLogs = db.pub_audit_logs
-        .filter((l: any) => l.orgId === orgId)
-        .slice(0, 100);
-      response.authorPrivate = db.pub_author_private.filter((ap: any) => ap.orgId === orgId);
-    }
+        .sort((a: any, b: any) => (a.displayOrder || 0) - (b.displayOrder || 0));
 
-    return res.json(response);
+      const cfps = db.pub_cfps
+        .filter((c: any) => c.orgId === orgId && (includePrivate || c.status === 'open'))
+        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      const authors = db.pub_authors.filter((a: any) => a.orgId === orgId);
+
+      const outreach = db.pub_outreach
+        .filter((o: any) => o.orgId === orgId && (includePrivate || o.status === 'published'))
+        .sort((a: any, b: any) => new Date(b.dateStart || b.createdAt).getTime() - new Date(a.dateStart || a.createdAt).getTime());
+
+      const stats = recomputePubStats(db, orgId);
+      const settings = db.pub_settings.find((s: any) => s.orgId === orgId) || {
+        orgId,
+        openSubmissionsEnabled: true,
+        commentsEnabled: false,
+        autoAwardPointsDefault: true,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const response: any = {
+        publications: pubs,
+        issues,
+        categories,
+        cfps,
+        authors,
+        outreach,
+        stats,
+        settings,
+      };
+
+      if (includePrivate) {
+        response.comments = db.pub_comments
+          .filter((c: any) => c.orgId === orgId)
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        response.tokens = db.pub_review_tokens
+          .filter((t: any) => t.orgId === orgId)
+          .map(({ tokenHash, ...safe }: any) => safe)
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        response.auditLogs = db.pub_audit_logs
+          .filter((l: any) => l.orgId === orgId)
+          .slice(0, 100);
+        response.authorPrivate = db.pub_author_private.filter((ap: any) => ap.orgId === orgId);
+      }
+
+      return res.json(response);
+    } catch (err: any) {
+      console.error('[PUBLICATIONS WORKSPACE ERROR]', err);
+      return res.status(500).json({ error: err?.message || 'Failed to load publications workspace.' });
+    }
   });
 
   // ==================== PUBLICATIONS CRUD ====================
@@ -1090,22 +1095,29 @@ export function registerPublicationsRoutes(app: express.Express, deps: RegisterP
 
   // Settings upsert
   app.put('/api/pub-settings/:orgId', (req: Request, res: Response) => {
-    const db = ensurePubArrays(readDB());
-    const orgId = req.params.orgId;
-    const idx = db.pub_settings.findIndex((s: any) => s.orgId === orgId);
-    const updated = {
-      orgId,
-      openSubmissionsEnabled: true,
-      commentsEnabled: false,
-      autoAwardPointsDefault: true,
-      ...(idx >= 0 ? db.pub_settings[idx] : {}),
-      ...req.body,
-      updatedAt: new Date().toISOString(),
-    };
-    if (idx >= 0) db.pub_settings[idx] = updated;
-    else db.pub_settings.push(updated);
-    writeDB(db);
-    res.json(updated);
+    try {
+      const db = ensurePubArrays(readDB());
+      const orgId = String(req.params.orgId || '').trim();
+      if (!orgId) return res.status(400).json({ error: 'orgId is required' });
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const idx = db.pub_settings.findIndex((s: any) => s.orgId === orgId);
+      const updated = {
+        orgId,
+        openSubmissionsEnabled: true,
+        commentsEnabled: false,
+        autoAwardPointsDefault: true,
+        ...(idx >= 0 ? db.pub_settings[idx] : {}),
+        ...body,
+        updatedAt: new Date().toISOString(),
+      };
+      if (idx >= 0) db.pub_settings[idx] = updated;
+      else db.pub_settings.push(updated);
+      writeDB(db);
+      return res.json(updated);
+    } catch (err: any) {
+      console.error('[PUB SETTINGS SAVE ERROR]', err);
+      return res.status(500).json({ error: err?.message || 'Failed to save publication settings.' });
+    }
   });
 
   app.get('/api/pub-stats', (req: Request, res: Response) => {

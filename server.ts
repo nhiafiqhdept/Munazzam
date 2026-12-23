@@ -5,7 +5,6 @@ import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
-import { createServer as createViteServer } from 'vite';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getFirestore,
@@ -210,12 +209,14 @@ function writeDB(data: DBData) {
     console.warn('Persistence notice (/tmp write):', err);
   }
 
-  // Attempt to write to local directory if writable
-  try {
-    const localTmp = `${LOCAL_DB_FILE}.${Date.now()}.${Math.random().toString(36).substr(2, 5)}.tmp`;
-    fs.writeFileSync(localTmp, content, 'utf-8');
-    fs.renameSync(localTmp, LOCAL_DB_FILE);
-  } catch {}
+  // Attempt to write to local directory only outside Vercel serverless runtime
+  if (process.env.VERCEL !== '1') {
+    try {
+      const localTmp = `${LOCAL_DB_FILE}.${Date.now()}.${Math.random().toString(36).substr(2, 5)}.tmp`;
+      fs.writeFileSync(localTmp, content, 'utf-8');
+      fs.renameSync(localTmp, LOCAL_DB_FILE);
+    } catch {}
+  }
 }
 
 // Auth Middleware
@@ -1146,9 +1147,11 @@ try {
     vapidKeys = JSON.parse(fs.readFileSync(VAPID_KEY_FILE, 'utf-8'));
   } else {
     vapidKeys = webpush.generateVAPIDKeys();
-    try {
-      fs.writeFileSync(VAPID_KEY_FILE, JSON.stringify(vapidKeys, null, 2), 'utf-8');
-    } catch {}
+    if (process.env.VERCEL !== '1') {
+      try {
+        fs.writeFileSync(VAPID_KEY_FILE, JSON.stringify(vapidKeys, null, 2), 'utf-8');
+      } catch {}
+    }
   }
 } catch {
   vapidKeys = webpush.generateVAPIDKeys();
@@ -1499,18 +1502,36 @@ app.post('/api/notifications/test-push', async (req: Request, res: Response) => 
   }
 });
 
+// Ensure unhandled /api/* endpoints return structured JSON 404 (including on Vercel serverless)
+app.all('/api/*', (req: Request, res: Response) => {
+  res.status(404).json({
+    success: false,
+    error: 'API_ENDPOINT_NOT_FOUND',
+    message: `API endpoint ${req.method} ${req.path} was not found.`,
+  });
+});
+
+// Express global error handler for API requests (including on Vercel serverless)
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  console.error('[API SERVER EXCEPTION]', err);
+  if (req.path.startsWith('/api') && !res.headersSent) {
+    const diagnosticMessage = err?.message || 'An unexpected error occurred on the server.';
+    return res.status(500).json({
+      success: false,
+      error: 'SERVER_EXCEPTION',
+      message: diagnosticMessage,
+    });
+  }
+  next(err);
+});
+
 // ==================== VITE / STATIC SERVING ====================
 async function startServer() {
-  // Ensure unhandled /api/* endpoints return structured JSON 404
-  app.all('/api/*', (req: Request, res: Response) => {
-    res.status(404).json({
-      success: false,
-      error: 'API_ENDPOINT_NOT_FOUND',
-      message: `API endpoint ${req.method} ${req.path} was not found.`,
-    });
-  });
+  const isCompiledCjs =
+    typeof process.argv[1] === 'string' && process.argv[1].endsWith('server.cjs');
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1' && !isCompiledCjs) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -1555,20 +1576,6 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
-
-  // Express global error handler for API requests
-  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-    console.error('[API SERVER EXCEPTION]', err);
-    if (req.path.startsWith('/api') && !res.headersSent) {
-      const diagnosticMessage = err?.message || 'An unexpected error occurred on the server.';
-      return res.status(500).json({
-        success: false,
-        error: 'SERVER_EXCEPTION',
-        message: diagnosticMessage,
-      });
-    }
-    next(err);
-  });
 
   if (process.env.VERCEL !== '1') {
     app.listen(PORT, '0.0.0.0', () => {

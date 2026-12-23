@@ -511,8 +511,9 @@
         "accessionId": { "type": "string", "maxLength": 64 },
         "slug": { "type": "string", "maxLength": 120 },
         "title": { "type": "string", "maxLength": 240 },
-        "deck": { "type": "string", "maxLength": 600 },
-        "format": { "type": "string", "enum": ["article", "essay", "poetry", "research", "newsletter", "outreach", "press_clipping", "audio_video"] },
+        "deck": { "type": "string", "maxLength": 1000 },
+        "format": { "type": "string", "maxLength": 64 },
+        "customTypeLabel": { "type": "string", "maxLength": 64 },
         "language": { "type": "string", "maxLength": 40 },
         "textDirection": { "type": "string", "enum": ["ltr", "rtl"] },
         "status": { "type": "string", "enum": ["draft", "submitted", "under_review", "changes_required", "faculty_endorsed", "scheduled", "published", "rejected", "archived"] },
@@ -665,18 +666,19 @@
     },
     "PublicationComment": {
       "title": "PublicationComment",
-      "description": "Pre-moderated reader comments (disabled by default)",
+      "description": "Reader comments on published writings",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "accountId": { "type": "string" },
-        "orgId": { "type": "string" },
-        "publicationId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "publicationId": { "type": "string", "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorName": { "type": "string", "maxLength": 80 },
         "body": { "type": "string", "maxLength": 1000 },
-        "status": { "type": "string", "enum": ["pending", "approved", "hidden"] }
+        "status": { "type": "string", "enum": ["pending", "approved", "hidden"] },
+        "createdAt": { "type": "string", "maxLength": 48 }
       },
-      "required": ["id", "accountId", "orgId", "publicationId", "body", "status"]
+      "required": ["id", "accountId", "orgId", "publicationId", "authorName", "body", "status", "createdAt"]
     },
     "PublicationStats": {
       "title": "PublicationStats",
@@ -715,7 +717,8 @@
         "accountId": { "type": "string" },
         "openSubmissionsEnabled": { "type": "boolean" },
         "commentsEnabled": { "type": "boolean" },
-        "autoAwardPointsDefault": { "type": "boolean" }
+        "autoAwardPointsDefault": { "type": "boolean" },
+        "customTypes": { "type": "array" }
       },
       "required": ["orgId", "accountId"]
     }
