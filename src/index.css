@@ -117,11 +117,31 @@
     border: none !important;
     border-radius: 0 !important;
   }
+
+  body.printing-article-pdf .pdf-avoid-break,
+  body.printing-article-pdf figure,
+  body.printing-article-pdf blockquote {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.printing-article-pdf .pdf-heading-keep,
+  body.printing-article-pdf h1,
+  body.printing-article-pdf h2,
+  body.printing-article-pdf h3 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  body.printing-article-pdf p {
+    orphans: 3;
+    widows: 3;
+  }
 }
 
 @page {
   size: A4 portrait;
-  margin: 12mm;
+  margin: 10mm;
 }
 
 /* Custom smooth horizontal scrollbar */

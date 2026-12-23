@@ -279,7 +279,10 @@ export type SafeMarkdownBlock =
   | { type: 'rtl_block'; text: string }
   | { type: 'hr' };
 
-export function parseSafeMarkdown(markdown: string): SafeMarkdownBlock[] {
+export function parseSafeMarkdown(
+  markdown: string,
+  options?: { preserveLineBreaks?: boolean }
+): SafeMarkdownBlock[] {
   if (!markdown) return [];
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const blocks: SafeMarkdownBlock[] = [];
@@ -419,7 +422,9 @@ export function parseSafeMarkdown(markdown: string): SafeMarkdownBlock[] {
       pLines.push(lines[i].trim());
       i++;
     }
-    const pText = pLines.join(' ').trim();
+    const pText = pLines
+      .join(options?.preserveLineBreaks ? '\n' : ' ')
+      .trim();
     if (pText) {
       blocks.push({ type: 'p', text: pText, dir: detectTextDirection(pText) });
     }
@@ -959,10 +964,157 @@ export async function downloadOutreachImpactPdf(
 }
 
 // =====================================================================
-// Single-Article Editorial PDF Template Exporter (3 Designs)
+// Format-Specific Editorial PDF Template Suite (9 Bespoke Designs)
 // =====================================================================
 
-export type ArticlePdfTemplateStyle = 'monograph' | 'journal' | 'broadsheet';
+export type ArticlePdfTemplateStyle =
+  | 'storybook'
+  | 'diary'
+  | 'notebook'
+  | 'verse'
+  | 'monograph'
+  | 'journal'
+  | 'outreach'
+  | 'broadsheet'
+  | 'newsletter';
+
+export interface PdfTemplateMeta {
+  id: ArticlePdfTemplateStyle;
+  label: string;
+  subtitle: string;
+  bestFor: string;
+  formats: PublicationFormat[];
+  paperHex: string;
+  headerHex: string;
+  accentHex: string;
+}
+
+export const PDF_TEMPLATE_CATALOG: PdfTemplateMeta[] = [
+  {
+    id: 'storybook',
+    label: 'Literary Storybook',
+    subtitle: 'Ivory chapbook frame, drop cap, ornamental scene breaks',
+    bestFor: 'Stories',
+    formats: ['story'],
+    paperHex: '#FBF8F2',
+    headerHex: '#1C2434',
+    accentHex: '#8C6239',
+  },
+  {
+    id: 'diary',
+    label: 'Personal Journal',
+    subtitle: 'Warm parchment sheet, corner date stamp, closing sign-off',
+    bestFor: 'Diaries',
+    formats: ['diary'],
+    paperHex: '#F9F6EE',
+    headerHex: '#2F3E3B',
+    accentHex: '#7C5C3E',
+  },
+  {
+    id: 'notebook',
+    label: 'Clean Notebook',
+    subtitle: 'Alabaster Swiss editorial layout with crisp hairline rhythm',
+    bestFor: 'Writings',
+    formats: ['writing'],
+    paperHex: '#FCFCFB',
+    headerHex: '#111827',
+    accentHex: '#1E4D40',
+  },
+  {
+    id: 'verse',
+    label: 'Verse Folio',
+    subtitle: 'Centered fine-press stanzas with generous cotton-rag margins',
+    bestFor: 'Poetry',
+    formats: ['poetry'],
+    paperHex: '#FAF8F4',
+    headerHex: '#1F1D24',
+    accentHex: '#7D6344',
+  },
+  {
+    id: 'monograph',
+    label: 'Classic Monograph',
+    subtitle: 'University press navy header, double bronze frame, archival cream',
+    bestFor: 'Essays',
+    formats: ['essay'],
+    paperHex: '#FBF9F5',
+    headerHex: '#0F2744',
+    accentHex: '#78350F',
+  },
+  {
+    id: 'journal',
+    label: 'Academic Journal',
+    subtitle: 'Structured white sheet, metadata ledger, numbered headings & abstract',
+    bestFor: 'Research',
+    formats: ['research'],
+    paperHex: '#FFFFFF',
+    headerHex: '#0B7A5A',
+    accentHex: '#0B7A5A',
+  },
+  {
+    id: 'outreach',
+    label: 'Impact Field Report',
+    subtitle: 'Deep pine report masthead, executive summary, details strip',
+    bestFor: 'Outreach',
+    formats: ['outreach'],
+    paperHex: '#FFFFFF',
+    headerHex: '#064E3B',
+    accentHex: '#065F46',
+  },
+  {
+    id: 'broadsheet',
+    label: 'Editorial Broadsheet',
+    subtitle: 'Double-ruled magazine masthead, bold serif lead, warm cream ground',
+    bestFor: 'Articles & Press',
+    formats: ['article', 'press_clipping'],
+    paperHex: '#FAF7F0',
+    headerHex: '#111827',
+    accentHex: '#78350F',
+  },
+  {
+    id: 'newsletter',
+    label: 'Dispatch Digest',
+    subtitle: 'Clean slate bulletin banner with crisp structured sections',
+    bestFor: 'Newsletters & Media',
+    formats: ['newsletter', 'audio_video'],
+    paperHex: '#FFFFFF',
+    headerHex: '#1E293B',
+    accentHex: '#0B7A5A',
+  },
+];
+
+export function getDefaultTemplateForFormat(format: PublicationFormat): ArticlePdfTemplateStyle {
+  const match = PDF_TEMPLATE_CATALOG.find((tpl) => tpl.formats.includes(format));
+  return match ? match.id : 'notebook';
+}
+
+export function getPdfTemplateMeta(style: ArticlePdfTemplateStyle): PdfTemplateMeta {
+  return PDF_TEMPLATE_CATALOG.find((t) => t.id === style) || PDF_TEMPLATE_CATALOG[0];
+}
+
+function stripInlineMarkdownForPdf(input: string): string {
+  return input
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/_(.+?)_/g, '$1')
+    .replace(/`(.+?)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+}
+
+function formatDiaryDateParts(iso?: string): { day: string; monthYear: string; full: string } {
+  const d = iso ? new Date(iso) : new Date();
+  const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+  return {
+    day: String(valid.getDate()).padStart(2, '0'),
+    monthYear: valid.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    full: valid.toLocaleDateString('en-US', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }),
+  };
+}
 
 async function loadImageAsDataUrl(url?: string): Promise<{ dataUrl: string; width: number; height: number } | null> {
   if (!url) return null;
@@ -1025,53 +1177,146 @@ export async function downloadArticleTemplatePdf(
   }
 ): Promise<void> {
   const { jsPDF } = await import('jspdf');
-  const style: ArticlePdfTemplateStyle = options?.style || 'monograph';
+  const style: ArticlePdfTemplateStyle = options?.style || getDefaultTemplateForFormat(pub.format);
   const includeCover = options?.includeCover ?? true;
   const includeAbstract = options?.includeAbstract ?? true;
   const includeCitation = options?.includeCitation ?? true;
 
-  const palette =
-    style === 'journal'
-      ? {
-          bg: [255, 255, 255] as [number, number, number],
-          band: [11, 122, 90] as [number, number, number],
-          primary: [15, 23, 42] as [number, number, number],
-          accent: [11, 122, 90] as [number, number, number],
-          muted: [100, 116, 139] as [number, number, number],
-          rule: [203, 213, 225] as [number, number, number],
-          tint: [240, 253, 244] as [number, number, number],
-          bandText: [255, 255, 255] as [number, number, number],
-        }
-      : style === 'broadsheet'
-      ? {
-          bg: [250, 247, 240] as [number, number, number],
-          band: [6, 78, 59] as [number, number, number],
-          primary: [17, 24, 39] as [number, number, number],
-          accent: [120, 53, 15] as [number, number, number],
-          muted: [87, 83, 78] as [number, number, number],
-          rule: [214, 206, 190] as [number, number, number],
-          tint: [244, 239, 229] as [number, number, number],
-          bandText: [254, 243, 199] as [number, number, number],
-        }
-      : {
-          bg: [251, 249, 245] as [number, number, number],
-          band: [15, 39, 68] as [number, number, number],
-          primary: [15, 39, 68] as [number, number, number],
-          accent: [120, 53, 15] as [number, number, number],
-          muted: [100, 116, 139] as [number, number, number],
-          rule: [214, 206, 190] as [number, number, number],
-          tint: [243, 239, 230] as [number, number, number],
-          bandText: [226, 232, 240] as [number, number, number],
-        };
+  type Palette = {
+    bg: [number, number, number];
+    band: [number, number, number];
+    primary: [number, number, number];
+    accent: [number, number, number];
+    body: [number, number, number];
+    muted: [number, number, number];
+    rule: [number, number, number];
+    tint: [number, number, number];
+    bandText: [number, number, number];
+  };
 
+  const PALETTES: Record<ArticlePdfTemplateStyle, Palette> = {
+    storybook: {
+      bg: [251, 248, 242],
+      band: [28, 36, 52],
+      primary: [28, 36, 52],
+      accent: [140, 98, 57],
+      body: [41, 37, 36],
+      muted: [120, 113, 108],
+      rule: [214, 203, 184],
+      tint: [244, 239, 229],
+      bandText: [241, 234, 219],
+    },
+    diary: {
+      bg: [249, 246, 238],
+      band: [47, 62, 59],
+      primary: [47, 62, 59],
+      accent: [124, 92, 62],
+      body: [55, 53, 47],
+      muted: [120, 113, 108],
+      rule: [216, 208, 194],
+      tint: [241, 236, 224],
+      bandText: [232, 227, 216],
+    },
+    notebook: {
+      bg: [252, 252, 251],
+      band: [17, 24, 39],
+      primary: [17, 24, 39],
+      accent: [30, 77, 64],
+      body: [31, 41, 55],
+      muted: [100, 116, 139],
+      rule: [226, 232, 240],
+      tint: [244, 246, 245],
+      bandText: [241, 245, 249],
+    },
+    verse: {
+      bg: [250, 248, 244],
+      band: [31, 29, 36],
+      primary: [31, 29, 36],
+      accent: [125, 99, 68],
+      body: [44, 41, 48],
+      muted: [113, 107, 98],
+      rule: [220, 213, 201],
+      tint: [244, 240, 233],
+      bandText: [235, 230, 222],
+    },
+    monograph: {
+      bg: [251, 249, 245],
+      band: [15, 39, 68],
+      primary: [15, 39, 68],
+      accent: [120, 53, 15],
+      body: [28, 25, 23],
+      muted: [100, 116, 139],
+      rule: [214, 206, 190],
+      tint: [243, 239, 230],
+      bandText: [226, 232, 240],
+    },
+    journal: {
+      bg: [255, 255, 255],
+      band: [11, 122, 90],
+      primary: [15, 23, 42],
+      accent: [11, 122, 90],
+      body: [30, 41, 59],
+      muted: [71, 85, 105],
+      rule: [203, 213, 225],
+      tint: [242, 249, 246],
+      bandText: [255, 255, 255],
+    },
+    outreach: {
+      bg: [255, 255, 255],
+      band: [6, 78, 59],
+      primary: [17, 24, 39],
+      accent: [6, 95, 70],
+      body: [31, 41, 55],
+      muted: [75, 85, 99],
+      rule: [209, 213, 219],
+      tint: [241, 245, 243],
+      bandText: [209, 250, 229],
+    },
+    broadsheet: {
+      bg: [250, 247, 240],
+      band: [17, 24, 39],
+      primary: [17, 24, 39],
+      accent: [120, 53, 15],
+      body: [28, 25, 23],
+      muted: [87, 83, 78],
+      rule: [214, 206, 190],
+      tint: [244, 239, 229],
+      bandText: [254, 243, 199],
+    },
+    newsletter: {
+      bg: [255, 255, 255],
+      band: [30, 41, 59],
+      primary: [15, 23, 42],
+      accent: [11, 122, 90],
+      body: [30, 41, 59],
+      muted: [100, 116, 139],
+      rule: [226, 232, 240],
+      tint: [248, 250, 252],
+      bandText: [226, 232, 240],
+    },
+  };
+
+  const palette = PALETTES[style];
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const w = pdf.internal.pageSize.getWidth();
   const h = pdf.internal.pageSize.getHeight();
-  const marginX = 20;
+  const isCenteredDoc = style === 'storybook' || style === 'verse' || style === 'monograph';
+  const marginX = style === 'verse' ? 28 : style === 'storybook' || style === 'diary' ? 24 : 20;
   const contentW = w - marginX * 2;
+  const safeBottom = h - 24;
+  const pageTopAfterFirst = 28;
+
   const authorDisplay = pub.authorDisplayNames?.join(', ') || 'Editorial Board';
   const issueLabel = options?.issue ? `Vol. ${options.issue.volume}, No. ${options.issue.issueNumber}` : '';
   const catLabel = options?.category?.name || pub.categoryName || '';
+  const pubDateIso = pub.publishedAt || pub.createdAt;
+  const pubDateLabel = formatEditorialDate(pubDateIso);
+  const diaryDate = formatDiaryDateParts(pubDateIso);
+  const isPoetry = style === 'verse' || pub.format === 'poetry';
+  const useDropCap =
+    (style === 'storybook' || style === 'monograph' || style === 'broadsheet') &&
+    detectTextDirection(body?.markdownContent || pub.deck || '', pub.language) === 'ltr' &&
+    !isPoetry;
 
   const paintPageFrame = (pageNum: number) => {
     pdf.setFillColor(...palette.bg);
@@ -1082,62 +1327,441 @@ export async function downloadArticleTemplatePdf(
       pdf.setLineWidth(0.4);
       pdf.rect(10, 10, w - 20, h - 20);
       pdf.setDrawColor(...palette.accent);
-      pdf.setLineWidth(0.2);
+      pdf.setLineWidth(0.18);
       pdf.rect(11.8, 11.8, w - 23.6, h - 23.6);
+    } else if (style === 'storybook') {
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.35);
+      pdf.rect(11, 11, w - 22, h - 22);
+      // Subtle corner accent ticks
+      const c = 4;
+      pdf.setDrawColor(...palette.accent);
+      pdf.setLineWidth(0.4);
+      // Top-left
+      pdf.line(11, 11, 11 + c, 11);
+      pdf.line(11, 11, 11, 11 + c);
+      // Top-right
+      pdf.line(w - 11 - c, 11, w - 11, 11);
+      pdf.line(w - 11, 11, w - 11, 11 + c);
+      // Bottom-left
+      pdf.line(11, h - 11, 11 + c, h - 11);
+      pdf.line(11, h - 11 - c, 11, h - 11);
+      // Bottom-right
+      pdf.line(w - 11 - c, h - 11, w - 11, h - 11);
+      pdf.line(w - 11, h - 11 - c, w - 11, h - 11);
+    } else if (style === 'diary') {
+      // Quiet left binder guide rule
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.25);
+      pdf.line(16, 16, 16, h - 18);
+    } else if (style === 'verse') {
+      // Minimal quiet inner frame
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.2);
+      pdf.rect(14, 14, w - 28, h - 28);
     }
 
     if (pageNum > 1) {
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont(style === 'storybook' || style === 'verse' || style === 'diary' ? 'times' : 'helvetica', style === 'storybook' || style === 'verse' ? 'italic' : 'bold');
       pdf.setFontSize(7.5);
       pdf.setTextColor(...palette.muted);
-      pdf.text(org.name.toUpperCase(), marginX, 17);
-      pdf.text(pub.title.slice(0, 56), w - marginX, 17, { align: 'right' });
+      if (style === 'storybook' || style === 'verse') {
+        pdf.text(pub.title.slice(0, 52), marginX, 19);
+        pdf.text(authorDisplay.slice(0, 32), w - marginX, 19, { align: 'right' });
+      } else {
+        pdf.text(org.name.toUpperCase(), marginX, 16.5);
+        pdf.text(pub.title.slice(0, 52), w - marginX, 16.5, { align: 'right' });
+      }
       pdf.setDrawColor(...palette.rule);
-      pdf.setLineWidth(0.3);
-      pdf.line(marginX, 19.5, w - marginX, 19.5);
+      pdf.setLineWidth(0.25);
+      pdf.line(marginX, style === 'storybook' || style === 'verse' ? 21.5 : 19, w - marginX, style === 'storybook' || style === 'verse' ? 21.5 : 19);
     }
   };
 
   paintPageFrame(1);
 
   let y = 0;
-  // Top Masthead Banner
-  if (style === 'broadsheet') {
-    pdf.setFillColor(...palette.band);
-    pdf.rect(0, 0, w, 26, 'F');
-    pdf.setTextColor(255, 255, 255);
-    pdf.setFont('times', 'bold');
-    pdf.setFontSize(14);
-    pdf.text(org.name.toUpperCase(), marginX, 12);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(...palette.bandText);
+  const ensureSpace = (needed: number) => {
+    if (y + needed > safeBottom) {
+      pdf.addPage();
+      paintPageFrame(pdf.getNumberOfPages());
+      y = pageTopAfterFirst;
+    }
+  };
+
+  // ===================================================================
+  // 1. TEMPLATE-SPECIFIC MASTHEAD & HEADER BLOCK
+  // ===================================================================
+  if (style === 'storybook') {
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(org.name.toUpperCase(), w / 2, 22, { align: 'center' });
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(w / 2 - 22, 25.5, w / 2 + 22, 25.5);
+
+    y = 42;
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(10);
+    pdf.setTextColor(...palette.accent);
     pdf.text(
-      [org.college_name, issueLabel, pub.accessionId].filter(Boolean).join('   ·   '),
-      marginX,
-      19
+      [PUBLICATION_FORMAT_LABELS[pub.format] || 'Story', catLabel].filter(Boolean).join('  ·  '),
+      w / 2,
+      y,
+      { align: 'center' }
     );
-    y = 38;
+    y += 10;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(26);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW - 8);
+    pdf.text(titleLines, w / 2, y, { align: 'center' });
+    y += titleLines.length * 10.5 + 3;
+
+    // Small diamond ornament
+    pdf.setDrawColor(...palette.accent);
+    pdf.setLineWidth(0.3);
+    pdf.line(w / 2 - 26, y, w / 2 - 5, y);
+    pdf.line(w / 2 + 5, y, w / 2 + 26, y);
+    pdf.setFillColor(...palette.accent);
+    pdf.circle(w / 2, y, 0.9, 'F');
+    y += 7;
+
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(11);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`by ${authorDisplay}`, w / 2, y, { align: 'center' });
+    y += 5.5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.text([pubDateLabel, `${pub.readTimeMin || 1} min read`, issueLabel].filter(Boolean).join('   ·   '), w / 2, y, { align: 'center' });
+    y += 10;
+  } else if (style === 'diary') {
+    y = 22;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`${org.name.toUpperCase()}  ·  PERSONAL JOURNAL`, marginX, y);
+
+    // Date Stamp Block on right
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(28);
+    pdf.setTextColor(...palette.accent);
+    pdf.text(diaryDate.day, w - marginX, y + 6, { align: 'right' });
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(diaryDate.monthYear.toUpperCase(), w - marginX, y + 11.5, { align: 'right' });
+
+    y += 15;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.35);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 9;
+
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(9.5);
+    pdf.setTextColor(...palette.accent);
+    pdf.text(diaryDate.full, marginX, y);
+    y += 8.5;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(22);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, marginX, y);
+    y += titleLines.length * 9 + 2;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text([`Entry by ${authorDisplay}`, catLabel, pub.accessionId].filter(Boolean).join('   ·   '), marginX, y);
+    y += 5;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 9;
+  } else if (style === 'verse') {
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text([org.name, issueLabel || 'Verse Anthology'].filter(Boolean).join('  ·  ').toUpperCase(), w / 2, 24, { align: 'center' });
+    y = 46;
+
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(9.5);
+    pdf.setTextColor(...palette.accent);
+    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format] || 'Poetry', catLabel].filter(Boolean).join('  ·  '), w / 2, y, { align: 'center' });
+    y += 10;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(26);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, w / 2, y, { align: 'center' });
+    y += titleLines.length * 10.5 + 3;
+
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(11);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(authorDisplay, w / 2, y, { align: 'center' });
+    y += 7;
+
+    // Quiet centered hairline
+    pdf.setDrawColor(...palette.accent);
+    pdf.setLineWidth(0.3);
+    pdf.line(w / 2 - 14, y, w / 2 + 14, y);
+    y += 11;
+  } else if (style === 'notebook') {
+    y = 18;
+    pdf.setDrawColor(...palette.primary);
+    pdf.setLineWidth(0.8);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 6;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.primary);
+    pdf.text(org.name.toUpperCase(), marginX, y);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(...palette.muted);
+    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], pubDateLabel].filter(Boolean).join('  ·  ').toUpperCase(), w - marginX, y, { align: 'right' });
+    y += 4;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 14;
+
+    if (catLabel || pub.accessionId) {
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.8);
+      pdf.setTextColor(...palette.accent);
+      pdf.text([catLabel, pub.accessionId].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
+      y += 7;
+    }
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(23);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, marginX, y);
+    y += titleLines.length * 9.5 + 3;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`By ${authorDisplay}   ·   ${pub.readTimeMin || 1} min read${issueLabel ? `   ·   ${issueLabel}` : ''}`, marginX, y);
+    y += 5;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 9;
   } else if (style === 'journal') {
     pdf.setFillColor(...palette.band);
     pdf.rect(0, 0, w, 10, 'F');
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(7.5);
     pdf.setTextColor(255, 255, 255);
-    pdf.text(`${org.name.toUpperCase()}  ·  PUBLICATIONS & ARCHIVE`, marginX, 6.5);
+    pdf.text(`${org.name.toUpperCase()}  ·  RESEARCH & ARCHIVE`, marginX, 6.5);
     if (pub.accessionId) {
       pdf.text(pub.accessionId, w - marginX, 6.5, { align: 'right' });
     }
+    y = 22;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
-    pdf.setFontSize(8.5);
     pdf.text(
-      [PUBLICATION_FORMAT_LABELS[pub.format].toUpperCase(), catLabel.toUpperCase(), issueLabel.toUpperCase()]
+      [PUBLICATION_FORMAT_LABELS[pub.format], catLabel, issueLabel]
         .filter(Boolean)
-        .join('   ·   '),
+        .join('   ·   ')
+        .toUpperCase(),
       marginX,
-      22
+      y
     );
-    y = 31;
+    y += 7;
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(20);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, marginX, y);
+    y += titleLines.length * 8.2 + 3;
+
+    // Structured Metadata Ledger Grid
+    const ledgerRows = [
+      ['AUTHOR(S)', authorDisplay, 'PUBLISHED', pubDateLabel],
+      ['CATEGORY', catLabel || 'General', 'READING TIME', `${pub.readTimeMin || 1} min read`],
+      ['LANGUAGE', pub.language || 'English', 'REFERENCE ID', pub.accessionId || 'Archival Edition'],
+    ];
+    const rowH = 6.2;
+    const ledgerH = ledgerRows.length * rowH + 2;
+    pdf.setFillColor(...palette.tint);
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.rect(marginX, y, contentW, ledgerH, 'FD');
+    ledgerRows.forEach((row, rIdx) => {
+      const ry = y + 4.8 + rIdx * rowH;
+      if (rIdx > 0) {
+        pdf.setDrawColor(...palette.rule);
+        pdf.line(marginX, ry - 4.2, w - marginX, ry - 4.2);
+      }
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.5);
+      pdf.setTextColor(...palette.muted);
+      pdf.text(row[0], marginX + 3, ry);
+      pdf.text(row[2], marginX + contentW / 2 + 3, ry);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.6);
+      pdf.setTextColor(...palette.primary);
+      pdf.text(row[1].slice(0, 36), marginX + 26, ry);
+      pdf.text(row[3].slice(0, 32), marginX + contentW / 2 + 28, ry);
+    });
+    y += ledgerH + 8;
+  } else if (style === 'outreach') {
+    pdf.setFillColor(...palette.band);
+    pdf.rect(0, 0, w, 30, 'F');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.bandText);
+    pdf.text(`${org.name.toUpperCase()}  ·  OUTREACH & FIELD REPORT`, marginX, 12);
+    pdf.setFont('helvetica', 'normal');
+    pdf.text([pubDateLabel, pub.accessionId].filter(Boolean).join('   ·   '), w - marginX, 12, { align: 'right' });
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(18);
+    pdf.setTextColor(255, 255, 255);
+    const titleShort = pdf.splitTextToSize(pub.title, contentW)[0] || pub.title;
+    pdf.text(titleShort, marginX, 22.5);
+
+    y = 40;
+    const fullTitleLines = pdf.splitTextToSize(pub.title, contentW);
+    if (fullTitleLines.length > 1) {
+      pdf.setFont('times', 'bold');
+      pdf.setFontSize(18);
+      pdf.setTextColor(...palette.primary);
+      pdf.text(fullTitleLines, marginX, y);
+      y += fullTitleLines.length * 7.8 + 4;
+    }
+
+    // 4-column clean details strip
+    const cols = [
+      { label: 'PREPARED BY', value: authorDisplay },
+      { label: 'CATEGORY', value: catLabel || 'Outreach' },
+      { label: 'DATE', value: pubDateLabel },
+      { label: 'LENGTH', value: `${pub.readTimeMin || 1} min read` },
+    ];
+    const colW = contentW / 4;
+    pdf.setFillColor(...palette.tint);
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.rect(marginX, y, contentW, 13, 'FD');
+    cols.forEach((c, ci) => {
+      const cx = marginX + ci * colW + 3.5;
+      if (ci > 0) {
+        pdf.setDrawColor(...palette.rule);
+        pdf.line(marginX + ci * colW, y, marginX + ci * colW, y + 13);
+      }
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.2);
+      pdf.setTextColor(...palette.accent);
+      pdf.text(c.label, cx, y + 4.8);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.6);
+      pdf.setTextColor(...palette.primary);
+      pdf.text(c.value.slice(0, 22), cx, y + 9.8);
+    });
+    y += 20;
+  } else if (style === 'broadsheet') {
+    y = 18;
+    pdf.setDrawColor(...palette.primary);
+    pdf.setLineWidth(1.1);
+    pdf.line(marginX, y, w - marginX, y);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, y + 1.4, w - marginX, y + 1.4);
+    y += 9;
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(17);
+    pdf.setTextColor(...palette.primary);
+    pdf.text(org.name.toUpperCase(), w / 2, y, { align: 'center' });
+    y += 5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(
+      [org.college_name || 'Editorial Press', issueLabel || pubDateLabel, pub.accessionId].filter(Boolean).join('   ·   ').toUpperCase(),
+      w / 2,
+      y,
+      { align: 'center' }
+    );
+    y += 3.5;
+    pdf.setDrawColor(...palette.primary);
+    pdf.setLineWidth(0.3);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 10;
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    pdf.setTextColor(...palette.accent);
+    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
+    y += 7;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(25);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, marginX, y);
+    y += titleLines.length * 10 + 2;
+
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.3);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 5.5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`By ${authorDisplay}   ·   ${pubDateLabel}   ·   ${pub.readTimeMin || 1} min read`, marginX, y);
+    y += 3.5;
+    pdf.line(marginX, y, w - marginX, y);
+    y += 8;
+  } else if (style === 'newsletter') {
+    pdf.setFillColor(...palette.band);
+    pdf.rect(0, 0, w, 24, 'F');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(12);
+    pdf.setTextColor(255, 255, 255);
+    pdf.text(org.name.toUpperCase(), marginX, 12.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.bandText);
+    pdf.text([issueLabel || 'Edition Dispatch', pubDateLabel].filter(Boolean).join('   ·   '), marginX, 18.5);
+    if (pub.accessionId) {
+      pdf.text(pub.accessionId, w - marginX, 12.5, { align: 'right' });
+    }
+    y = 35;
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
+    pdf.setTextColor(...palette.accent);
+    pdf.text([PUBLICATION_FORMAT_LABELS[pub.format], catLabel].filter(Boolean).join('   ·   ').toUpperCase(), marginX, y);
+    y += 7;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(22);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, marginX, y);
+    y += titleLines.length * 8.8 + 2.5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`By ${authorDisplay}   ·   ${pub.readTimeMin || 1} min read`, marginX, y);
+    y += 4.5;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.3);
+    pdf.line(marginX, y, w - marginX, y);
+    y += 8;
   } else {
     // Classic Monograph
     pdf.setFillColor(...palette.band);
@@ -1156,208 +1780,402 @@ export async function downloadArticleTemplatePdf(
       { align: 'center' }
     );
     y = 44;
-  }
 
-  // Kicker for Monograph / Broadsheet
-  if (style !== 'journal') {
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(7.8);
     pdf.setTextColor(...palette.accent);
     const kicker = [PUBLICATION_FORMAT_LABELS[pub.format], catLabel, pub.language !== 'English' ? pub.language : '', pub.accessionId]
       .filter(Boolean)
       .join('   ·   ')
       .toUpperCase();
-    pdf.text(kicker, style === 'monograph' ? w / 2 : marginX, y, {
-      align: style === 'monograph' ? 'center' : 'left',
-    });
+    pdf.text(kicker, w / 2, y, { align: 'center' });
     y += 8;
+
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(22);
+    pdf.setTextColor(...palette.primary);
+    const titleLines = pdf.splitTextToSize(pub.title, contentW);
+    pdf.text(titleLines, w / 2, y, { align: 'center' });
+    y += titleLines.length * 9 + 2;
+
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.35);
+    pdf.line(marginX + 8, y, w - marginX - 8, y);
+    y += 5.5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(`By ${authorDisplay}   ·   ${pubDateLabel}   ·   ${pub.readTimeMin || 1} min read`, w / 2, y, { align: 'center' });
+    y += 3.5;
+    pdf.line(marginX + 8, y, w - marginX - 8, y);
+    y += 9;
   }
 
-  // Title
-  pdf.setFont('times', 'bold');
-  pdf.setFontSize(style === 'broadsheet' ? 24 : 21);
-  pdf.setTextColor(...palette.primary);
-  const titleLines = pdf.splitTextToSize(pub.title, contentW);
-  pdf.text(titleLines, style === 'monograph' ? w / 2 : marginX, y, {
-    align: style === 'monograph' ? 'center' : 'left',
-  });
-  y += titleLines.length * (style === 'broadsheet' ? 9.5 : 8.5) + 2;
-
-  // Byline & Date strip
-  pdf.setDrawColor(...palette.rule);
-  pdf.setLineWidth(0.35);
-  pdf.line(marginX, y, w - marginX, y);
-  y += 5.5;
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor(...palette.muted);
-  const metaText = `By ${authorDisplay}   ·   ${formatEditorialDate(pub.publishedAt || pub.createdAt)}   ·   ${pub.readTimeMin || 1} min read`;
-  pdf.text(metaText, style === 'monograph' ? w / 2 : marginX, y, {
-    align: style === 'monograph' ? 'center' : 'left',
-  });
-  y += 3.5;
-  pdf.line(marginX, y, w - marginX, y);
-  y += 8;
-
-  // Optional Cover Image
+  // ===================================================================
+  // 2. OPTIONAL COVER PHOTOGRAPH (clean framed mat, aspect-safe)
+  // ===================================================================
   if (includeCover) {
     const imgAsset = await loadImageAsDataUrl(pub.coverUrl || options?.fallbackCoverUrl);
     if (imgAsset) {
-      const targetH = Math.min(68, (contentW * imgAsset.height) / imgAsset.width);
-      if (y + targetH > h - 30) {
-        pdf.addPage();
-        paintPageFrame(pdf.getNumberOfPages());
-        y = 26;
+      const maxH = style === 'verse' ? 50 : style === 'outreach' || style === 'broadsheet' ? 74 : 64;
+      const drawW = style === 'verse' ? contentW * 0.78 : contentW;
+      const drawX = (w - drawW) / 2;
+      const targetH = Math.min(maxH, (drawW * imgAsset.height) / imgAsset.width);
+      ensureSpace(targetH + (pub.coverCaption ? 12 : 8));
+      if (style === 'diary') {
+        pdf.setFillColor(255, 255, 255);
+        pdf.setDrawColor(...palette.rule);
+        pdf.setLineWidth(0.3);
+        pdf.rect(drawX - 1.5, y - 1.5, drawW + 3, targetH + 3, 'FD');
       }
-      pdf.addImage(imgAsset.dataUrl, 'JPEG', marginX, y, contentW, targetH, undefined, 'FAST');
+      pdf.addImage(imgAsset.dataUrl, 'JPEG', drawX, y, drawW, targetH, undefined, 'FAST');
       pdf.setDrawColor(...palette.rule);
-      pdf.setLineWidth(0.3);
-      pdf.rect(marginX, y, contentW, targetH);
+      pdf.setLineWidth(0.25);
+      pdf.rect(drawX, y, drawW, targetH);
       y += targetH + 4;
       if (pub.coverCaption) {
         pdf.setFont('times', 'italic');
         pdf.setFontSize(8);
         pdf.setTextColor(...palette.muted);
-        pdf.text(pub.coverCaption.slice(0, 120), w / 2, y, { align: 'center' });
-        y += 6;
+        const capLines = pdf.splitTextToSize(pub.coverCaption, drawW);
+        pdf.text(capLines, w / 2, y, { align: 'center' });
+        y += capLines.length * 3.8 + 4;
       } else {
-        y += 4;
+        y += 5;
       }
     }
   }
 
-  // Abstract / Deck Callout Box
+  // ===================================================================
+  // 3. OPTIONAL SUMMARY / ABSTRACT BOX (clean hairlines — no thick left stripe)
+  // ===================================================================
   if (includeAbstract && pub.deck) {
-    pdf.setFont('times', 'italic');
-    pdf.setFontSize(10.5);
-    const absLines = pdf.splitTextToSize(pub.deck, contentW - 12);
-    const boxH = absLines.length * 5.2 + 12;
-    if (y + boxH > h - 26) {
-      pdf.addPage();
-      paintPageFrame(pdf.getNumberOfPages());
-      y = 26;
-    }
-    pdf.setFillColor(...palette.tint);
-    pdf.rect(marginX, y, contentW, boxH, 'F');
-    pdf.setFillColor(...palette.accent);
-    pdf.rect(marginX, y, 1.4, boxH, 'F');
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7.5);
-    pdf.setTextColor(...palette.accent);
-    pdf.text(style === 'journal' ? 'ABSTRACT' : 'SUMMARY', marginX + 6, y + 5.5);
+    const absLabel =
+      style === 'journal'
+        ? 'ABSTRACT'
+        : style === 'outreach'
+        ? 'EXECUTIVE SUMMARY'
+        : style === 'newsletter'
+        ? 'IN THIS EDITION'
+        : style === 'storybook'
+        ? 'A NOTE ON THIS STORY'
+        : style === 'diary'
+        ? 'REFLECTION'
+        : 'SUMMARY';
+
     pdf.setFont('times', 'italic');
     pdf.setFontSize(10);
-    pdf.setTextColor(...palette.primary);
-    pdf.text(absLines, marginX + 6, y + 11);
-    y += boxH + 8;
-  }
+    const absLines = pdf.splitTextToSize(stripInlineMarkdownForPdf(pub.deck), contentW - (isCenteredDoc ? 18 : 14));
+    const boxH = absLines.length * 5.1 + 12;
+    ensureSpace(boxH + 6);
 
-  const ensureSpace = (needed: number) => {
-    if (y + needed > h - 24) {
-      pdf.addPage();
-      paintPageFrame(pdf.getNumberOfPages());
-      y = 26;
-    }
-  };
-
-  // Body Blocks
-  const blocks = parseSafeMarkdown(body?.markdownContent || pub.deck || '');
-  for (const block of blocks) {
-    if (block.type === 'h2') {
-      ensureSpace(16);
-      y += 3;
-      pdf.setFont('times', 'bold');
-      pdf.setFontSize(14);
-      pdf.setTextColor(...palette.primary);
-      const lines = pdf.splitTextToSize(block.text, contentW);
-      pdf.text(lines, marginX, y);
-      y += lines.length * 6.2 + 1.5;
+    if (style === 'storybook' || style === 'verse') {
       pdf.setDrawColor(...palette.rule);
       pdf.setLineWidth(0.25);
-      pdf.line(marginX, y, marginX + 42, y);
-      y += 5;
-    } else if (block.type === 'h3') {
-      ensureSpace(12);
-      y += 2;
-      pdf.setFont('times', 'bold');
-      pdf.setFontSize(12);
+      pdf.line(marginX + 12, y, w - marginX - 12, y);
+      pdf.setFont('times', 'italic');
+      pdf.setFontSize(10.2);
+      pdf.setTextColor(...palette.muted);
+      pdf.text(absLines, w / 2, y + 6.5, { align: 'center' });
+      y += absLines.length * 5.1 + 8;
+      pdf.line(marginX + 12, y, w - marginX - 12, y);
+      y += 9;
+    } else {
+      pdf.setFillColor(...palette.tint);
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.25);
+      pdf.rect(marginX, y, contentW, boxH, 'FD');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.8);
       pdf.setTextColor(...palette.accent);
-      const lines = pdf.splitTextToSize(block.text, contentW);
-      pdf.text(lines, marginX, y);
-      y += lines.length * 5.6 + 2.5;
+      pdf.text(absLabel, isCenteredDoc ? w / 2 : marginX + 7, y + 5.3, {
+        align: isCenteredDoc ? 'center' : 'left',
+      });
+      pdf.setFont('times', 'italic');
+      pdf.setFontSize(10);
+      pdf.setTextColor(...palette.primary);
+      pdf.text(absLines, isCenteredDoc ? w / 2 : marginX + 7, y + 10.6, {
+        align: isCenteredDoc ? 'center' : 'left',
+      });
+      y += boxH + 8;
+    }
+  }
+
+  // ===================================================================
+  // 4. BODY BLOCKS (with drop cap, inline images, stanza formatting, numbering)
+  // ===================================================================
+  const blocks = parseSafeMarkdown(body?.markdownContent || pub.deck || '', {
+    preserveLineBreaks: isPoetry || style === 'diary',
+  });
+  let sectionIndex = 0;
+  let firstParagraphRendered = false;
+
+  for (const block of blocks) {
+    if (block.type === 'h2') {
+      sectionIndex++;
+      const headingText =
+        style === 'journal' || style === 'outreach'
+          ? `${sectionIndex}. ${stripInlineMarkdownForPdf(block.text)}`
+          : stripInlineMarkdownForPdf(block.text);
+      pdf.setFont('times', 'bold');
+      pdf.setFontSize(style === 'storybook' ? 14.5 : 13.5);
+      const lines = pdf.splitTextToSize(headingText, contentW);
+      // Orphan protection: keep heading attached to at least ~20mm of following text
+      ensureSpace(lines.length * 6.2 + 24);
+      y += 4;
+      pdf.setTextColor(...palette.primary);
+      if (isCenteredDoc) {
+        pdf.text(lines, w / 2, y, { align: 'center' });
+        y += lines.length * 6.2 + 1.5;
+        pdf.setDrawColor(...palette.accent);
+        pdf.setLineWidth(0.25);
+        pdf.line(w / 2 - 14, y, w / 2 + 14, y);
+      } else {
+        pdf.text(lines, marginX, y);
+        y += lines.length * 6.2 + 1.5;
+        pdf.setDrawColor(...palette.rule);
+        pdf.setLineWidth(0.3);
+        pdf.line(marginX, y, w - marginX, y);
+      }
+      y += 5.5;
+    } else if (block.type === 'h3') {
+      pdf.setFont('times', 'bold');
+      pdf.setFontSize(11.5);
+      const lines = pdf.splitTextToSize(stripInlineMarkdownForPdf(block.text), contentW);
+      ensureSpace(lines.length * 5.4 + 18);
+      y += 2;
+      pdf.setTextColor(...palette.accent);
+      pdf.text(lines, isCenteredDoc ? w / 2 : marginX, y, {
+        align: isCenteredDoc ? 'center' : 'left',
+      });
+      y += lines.length * 5.4 + 2.8;
     } else if (block.type === 'pullquote') {
       pdf.setFont('times', 'bolditalic');
-      pdf.setFontSize(12.5);
-      const lines = pdf.splitTextToSize(`“${block.text}”`, contentW - 18);
-      const qh = lines.length * 6.2 + 10;
+      pdf.setFontSize(12);
+      const qClean = stripInlineMarkdownForPdf(block.text);
+      const lines = pdf.splitTextToSize(`“${qClean}”`, contentW - 20);
+      const qh = lines.length * 6 + 11;
       ensureSpace(qh + 6);
-      y += 2;
+      y += 3;
       pdf.setDrawColor(...palette.accent);
-      pdf.setLineWidth(0.5);
-      pdf.line(marginX + 10, y, w - marginX - 10, y);
+      pdf.setLineWidth(0.35);
+      pdf.line(marginX + 16, y, w - marginX - 16, y);
       pdf.setTextColor(...palette.primary);
-      pdf.text(lines, w / 2, y + 7, { align: 'center' });
+      pdf.text(lines, w / 2, y + 7.2, { align: 'center' });
       y += qh;
-      pdf.line(marginX + 10, y - 3, w - marginX - 10, y - 3);
-      y += 5;
+      pdf.line(marginX + 16, y - 3, w - marginX - 16, y - 3);
+      y += 6;
     } else if (block.type === 'blockquote' || block.type === 'rtl_block') {
       pdf.setFont('times', 'italic');
-      pdf.setFontSize(10.5);
-      const lines = pdf.splitTextToSize(block.text, contentW - 12);
-      const bh = lines.length * 5.2 + 6;
-      ensureSpace(bh + 4);
+      pdf.setFontSize(10.2);
+      const bClean = stripInlineMarkdownForPdf(block.text);
+      const lines = pdf.splitTextToSize(bClean, contentW - 16);
+      const bh = lines.length * 5.1 + 8;
+      ensureSpace(bh + 5);
       pdf.setFillColor(...palette.tint);
-      pdf.rect(marginX + 2, y - 2, contentW - 4, bh, 'F');
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.2);
+      pdf.rect(marginX + 2, y - 1.5, contentW - 4, bh, 'FD');
       pdf.setTextColor(...palette.muted);
-      pdf.text(lines, marginX + 7, y + 3.5);
-      y += bh + 4;
+      pdf.text(lines, marginX + 8, y + 4.2);
+      y += bh + 4.5;
     } else if (block.type === 'ul' || block.type === 'ol') {
-      pdf.setFont('times', 'normal');
-      pdf.setFontSize(10.5);
-      pdf.setTextColor(30, 41, 59);
       block.items.forEach((item, idx) => {
-        const marker = block.type === 'ol' ? `${idx + 1}.` : '•';
-        const lines = pdf.splitTextToSize(item, contentW - 8);
-        ensureSpace(lines.length * 5.2 + 2);
-        pdf.setFont('times', 'bold');
+        const marker = block.type === 'ol' ? `${idx + 1}.` : '–';
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(10.4);
+        const lines = pdf.splitTextToSize(stripInlineMarkdownForPdf(item), contentW - 9);
+        ensureSpace(lines.length * 5.2 + 2.5);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(9.5);
         pdf.setTextColor(...palette.accent);
         pdf.text(marker, marginX + 2, y);
         pdf.setFont('times', 'normal');
-        pdf.setTextColor(30, 41, 59);
+        pdf.setFontSize(10.4);
+        pdf.setTextColor(...palette.body);
         pdf.text(lines, marginX + 8, y);
         y += lines.length * 5.2 + 1.8;
       });
-      y += 2;
-    } else if (block.type === 'hr') {
-      ensureSpace(10);
-      pdf.setDrawColor(...palette.rule);
-      pdf.setLineWidth(0.35);
-      pdf.line(marginX + 25, y + 2, w - marginX - 25, y + 2);
-      y += 8;
-    } else if (block.type === 'p') {
-      pdf.setFont('times', 'normal');
-      pdf.setFontSize(10.8);
-      pdf.setTextColor(28, 25, 23);
-      const lines = pdf.splitTextToSize(block.text, contentW);
-      for (const line of lines) {
-        ensureSpace(6);
-        pdf.text(line, marginX, y);
-        y += 5.4;
+      y += 2.5;
+    } else if (block.type === 'figure') {
+      const figAsset = await loadImageAsDataUrl(block.url);
+      if (figAsset) {
+        const drawW = contentW * 0.92;
+        const drawX = (w - drawW) / 2;
+        const targetH = Math.min(72, (drawW * figAsset.height) / figAsset.width);
+        ensureSpace(targetH + 14);
+        y += 2;
+        pdf.addImage(figAsset.dataUrl, 'JPEG', drawX, y, drawW, targetH, undefined, 'FAST');
+        pdf.setDrawColor(...palette.rule);
+        pdf.setLineWidth(0.25);
+        pdf.rect(drawX, y, drawW, targetH);
+        y += targetH + 4;
+        if (block.caption) {
+          pdf.setFont('times', 'italic');
+          pdf.setFontSize(8);
+          pdf.setTextColor(...palette.muted);
+          const cap = pdf.splitTextToSize(block.caption, drawW);
+          pdf.text(cap, w / 2, y, { align: 'center' });
+          y += cap.length * 3.8 + 4;
+        } else {
+          y += 3;
+        }
       }
-      y += 3.2;
+    } else if (block.type === 'hr') {
+      ensureSpace(12);
+      y += 2;
+      if (style === 'storybook' || style === 'verse') {
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(11);
+        pdf.setTextColor(...palette.accent);
+        pdf.text('*    *    *', w / 2, y + 2, { align: 'center' });
+        y += 8;
+      } else {
+        pdf.setDrawColor(...palette.rule);
+        pdf.setLineWidth(0.3);
+        pdf.line(marginX + 22, y + 2, w - marginX - 22, y + 2);
+        y += 8;
+      }
+    } else if (block.type === 'p') {
+      const clean = stripInlineMarkdownForPdf(block.text);
+      if (isPoetry) {
+        // Preserve every verse line inside stanza cleanly centered
+        const stanzaLines = clean.split('\n');
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(11.4);
+        const wrappedAll: string[] = [];
+        for (const sl of stanzaLines) {
+          const wLines = pdf.splitTextToSize(sl.trim(), contentW - 8);
+          wrappedAll.push(...wLines);
+        }
+        const stanzaH = wrappedAll.length * 6.4;
+        ensureSpace(stanzaH < safeBottom - pageTopAfterFirst ? stanzaH + 4 : 8);
+        pdf.setTextColor(...palette.body);
+        for (const wl of wrappedAll) {
+          ensureSpace(7);
+          pdf.text(wl, w / 2, y, { align: 'center' });
+          y += 6.4;
+        }
+        y += 5.5;
+      } else if (style === 'diary') {
+        const diaryLines = clean.split('\n');
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(10.8);
+        pdf.setTextColor(...palette.body);
+        for (const dl of diaryLines) {
+          const wrapped = pdf.splitTextToSize(dl.trim(), contentW);
+          for (const line of wrapped) {
+            ensureSpace(6);
+            pdf.text(line, marginX, y);
+            y += 5.7;
+          }
+        }
+        y += 3.5;
+      } else if (!firstParagraphRendered && useDropCap && clean.length > 25 && /^[A-Za-z]/.test(clean)) {
+        // Crisp optical vector drop cap on the very first paragraph
+        firstParagraphRendered = true;
+        const firstLetter = clean.charAt(0).toUpperCase();
+        const rest = clean.slice(1);
+        const capIndent = 10.5;
+        ensureSpace(18);
+        pdf.setFont('times', 'bold');
+        pdf.setFontSize(34);
+        pdf.setTextColor(...palette.accent);
+        pdf.text(firstLetter, marginX, y + 6.8);
+
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(10.8);
+        pdf.setTextColor(...palette.body);
+        const firstPartLines = pdf.splitTextToSize(rest, contentW - capIndent);
+        const lineH = 5.6;
+        // First 2 lines flow beside the drop cap
+        const besideLines = firstPartLines.slice(0, 2);
+        besideLines.forEach((bl: string, bi: number) => {
+          pdf.text(bl, marginX + capIndent, y + bi * lineH);
+        });
+        const remainingWords = firstPartLines.slice(2).join(' ');
+        y += besideLines.length * lineH;
+        if (remainingWords.trim()) {
+          const restLines = pdf.splitTextToSize(remainingWords, contentW);
+          for (const rl of restLines) {
+            ensureSpace(6.2);
+            pdf.text(rl, marginX, y);
+            y += lineH;
+          }
+        }
+        y += 3.5;
+      } else {
+        firstParagraphRendered = true;
+        pdf.setFont('times', 'normal');
+        pdf.setFontSize(10.6);
+        pdf.setTextColor(...palette.body);
+        const lines = pdf.splitTextToSize(clean, contentW);
+        for (const line of lines) {
+          ensureSpace(6);
+          pdf.text(line, marginX, y);
+          y += 5.5;
+        }
+        y += 3.3;
+      }
     }
+  }
+
+  // ===================================================================
+  // 5. FORMAT-SPECIFIC CLOSING ORNAMENT / SIGN-OFF
+  // ===================================================================
+  if (style === 'storybook') {
+    ensureSpace(18);
+    y += 4;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(w / 2 - 22, y, w / 2 + 22, y);
+    y += 6;
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(10.5);
+    pdf.setTextColor(...palette.accent);
+    pdf.text('The End', w / 2, y, { align: 'center' });
+    y += 8;
+  } else if (style === 'diary') {
+    ensureSpace(20);
+    y += 5;
+    pdf.setDrawColor(...palette.rule);
+    pdf.setLineWidth(0.25);
+    pdf.line(marginX, y, marginX + 46, y);
+    y += 6;
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(10.5);
+    pdf.setTextColor(...palette.primary);
+    pdf.text(`— ${authorDisplay}`, marginX, y);
+    y += 4.5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(...palette.muted);
+    pdf.text(pubDateLabel, marginX, y);
+    y += 8;
+  } else if (style === 'verse') {
+    ensureSpace(16);
+    y += 4;
+    pdf.setDrawColor(...palette.accent);
+    pdf.setLineWidth(0.25);
+    pdf.line(w / 2 - 10, y, w / 2 + 10, y);
+    y += 5.5;
+    pdf.setFont('times', 'italic');
+    pdf.setFontSize(9);
+    pdf.setTextColor(...palette.muted);
+    pdf.text([authorDisplay, pubDateLabel].filter(Boolean).join('  ·  '), w / 2, y, { align: 'center' });
+    y += 8;
   }
 
   // Footnotes
   if (body?.footnotes && body.footnotes.length > 0) {
-    ensureSpace(18);
-    y += 4;
+    ensureSpace(20);
+    y += 3;
     pdf.setDrawColor(...palette.rule);
     pdf.setLineWidth(0.3);
     pdf.line(marginX, y, w - marginX, y);
     y += 6;
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7.5);
+    pdf.setFontSize(7.2);
     pdf.setTextColor(...palette.accent);
     pdf.text('NOTES & REFERENCES', marginX, y);
     y += 5;
@@ -1365,7 +2183,7 @@ export async function downloadArticleTemplatePdf(
     pdf.setFontSize(8.8);
     pdf.setTextColor(...palette.muted);
     body.footnotes.forEach((fn, idx) => {
-      const fnLines = pdf.splitTextToSize(`${fn.marker || idx + 1}. ${fn.text}`, contentW);
+      const fnLines = pdf.splitTextToSize(`${fn.marker || idx + 1}. ${stripInlineMarkdownForPdf(fn.text)}`, contentW);
       ensureSpace(fnLines.length * 4.2 + 2);
       pdf.text(fnLines, marginX, y);
       y += fnLines.length * 4.2 + 1.5;
@@ -1376,47 +2194,55 @@ export async function downloadArticleTemplatePdf(
   if (includeCitation) {
     const shareUrl =
       typeof window !== 'undefined'
-        ? `${window.location.origin}/?tab=publications&pub=${encodeURIComponent(pub.slug || pub.id)}`
-        : `/?tab=publications&pub=${encodeURIComponent(pub.slug || pub.id)}`;
+        ? buildReadingArenaUrl(pub.orgId, { pub: pub.slug || pub.id })
+        : `/?reading_arena=${encodeURIComponent(pub.orgId)}&pub=${encodeURIComponent(pub.slug || pub.id)}`;
     const cite = buildCitation(pub, body, org.name, 'APA', shareUrl);
     pdf.setFont('courier', 'normal');
-    pdf.setFontSize(7.8);
+    pdf.setFontSize(7.5);
     const cLines = pdf.splitTextToSize(cite, contentW - 10);
-    const cH = cLines.length * 3.8 + 11;
+    const cH = cLines.length * 3.7 + 11;
     ensureSpace(cH + 6);
     y += 5;
     pdf.setFillColor(...palette.tint);
     pdf.setDrawColor(...palette.rule);
-    pdf.setLineWidth(0.3);
+    pdf.setLineWidth(0.25);
     pdf.rect(marginX, y, contentW, cH, 'FD');
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7);
+    pdf.setFontSize(6.6);
     pdf.setTextColor(...palette.accent);
     pdf.text('HOW TO CITE (APA)', marginX + 5, y + 4.8);
     pdf.setFont('courier', 'normal');
-    pdf.setFontSize(7.6);
+    pdf.setFontSize(7.4);
     pdf.setTextColor(...palette.primary);
     pdf.text(cLines, marginX + 5, y + 9.2);
   }
 
-  // Page numbers & bottom colophon across all pages
+  // Page Numbers & Bottom Colophon across all pages
   const totalPages = pdf.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     pdf.setPage(p);
-    pdf.setDrawColor(...palette.rule);
-    pdf.setLineWidth(0.25);
-    pdf.line(marginX, h - 16, w - marginX, h - 16);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
-    pdf.setTextColor(...palette.muted);
-    pdf.text(
-      `${org.name}${pub.accessionId ? `  ·  ${pub.accessionId}` : ''}`,
-      marginX,
-      h - 11.5
-    );
-    pdf.text(`Page ${p} of ${totalPages}`, w - marginX, h - 11.5, { align: 'right' });
+    if (style === 'storybook' || style === 'verse') {
+      pdf.setFont('times', 'italic');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(...palette.muted);
+      pdf.text(`— ${p} —`, w / 2, h - 14.5, { align: 'center' });
+    } else {
+      pdf.setDrawColor(...palette.rule);
+      pdf.setLineWidth(0.25);
+      pdf.line(marginX, h - 16, w - marginX, h - 16);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.2);
+      pdf.setTextColor(...palette.muted);
+      pdf.text(
+        `${org.name}${pub.accessionId ? `  ·  ${pub.accessionId}` : ''}${issueLabel ? `  ·  ${issueLabel}` : ''}`,
+        marginX,
+        h - 11.5
+      );
+      pdf.text(`Page ${p} of ${totalPages}`, w - marginX, h - 11.5, { align: 'right' });
+    }
   }
 
   pdf.save(`${slugifyPublicationTitle(pub.title)}-${style}.pdf`);
 }
+
 
