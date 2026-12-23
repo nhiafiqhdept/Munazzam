@@ -208,5 +208,136 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.mainAccountId == request.auth.uid;
       allow update, delete: if request.auth != null && resource.data.mainAccountId == request.auth.uid;
     }
+
+    // =====================================================================
+    // PUBLICATIONS & OUTREACH MODULE (Hardened Eight-Pillar Rules)
+    // =====================================================================
+    function isValidPubId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 120 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isPubOwner(data) {
+      return request.auth != null && data.accountId == request.auth.uid;
+    }
+
+    function isValidPublicationDoc(data) {
+      return data.accountId is string &&
+        data.orgId is string &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.format in ['article', 'essay', 'poetry', 'research', 'newsletter', 'outreach', 'press_clipping', 'audio_video'] &&
+        data.status in ['draft', 'submitted', 'under_review', 'changes_required', 'faculty_endorsed', 'scheduled', 'published', 'rejected', 'archived'] &&
+        (!('deck' in data) || (data.deck is string && data.deck.size() <= 600)) &&
+        (!('keywords' in data) || (data.keywords is list && data.keywords.size() <= 15)) &&
+        data.accountId == request.auth.uid;
+    }
+
+    match /publications/{publicationId} {
+      allow get: if isValidPubId(publicationId) && (resource.data.status == 'published' || isPubOwner(resource.data));
+      allow list: if resource.data.status == 'published' || isPubOwner(resource.data);
+      allow create: if isValidPubId(publicationId) && isValidPublicationDoc(request.resource.data);
+      allow update: if isValidPubId(publicationId) && isPubOwner(resource.data) && isValidPublicationDoc(request.resource.data);
+      allow delete: if isValidPubId(publicationId) && isPubOwner(resource.data);
+
+      match /revisions/{revisionId} {
+        allow read: if isValidPubId(publicationId) &&
+          exists(/databases/$(database)/documents/publications/$(publicationId)) &&
+          get(/databases/$(database)/documents/publications/$(publicationId)).data.accountId == request.auth.uid;
+        allow create, update, delete: if isValidPubId(publicationId) && isValidPubId(revisionId) &&
+          exists(/databases/$(database)/documents/publications/$(publicationId)) &&
+          get(/databases/$(database)/documents/publications/$(publicationId)).data.accountId == request.auth.uid;
+      }
+    }
+
+    match /publication_bodies/{publicationId} {
+      allow get: if isValidPubId(publicationId) && (
+        isPubOwner(resource.data) ||
+        (exists(/databases/$(database)/documents/publications/$(publicationId)) &&
+         get(/databases/$(database)/documents/publications/$(publicationId)).data.status == 'published')
+      );
+      allow list: if isPubOwner(resource.data);
+      allow create, update: if isValidPubId(publicationId) &&
+        request.auth != null &&
+        request.resource.data.accountId == request.auth.uid &&
+        request.resource.data.markdownContent is string &&
+        request.resource.data.markdownContent.size() <= 200000;
+      allow delete: if isValidPubId(publicationId) && isPubOwner(resource.data);
+    }
+
+    match /pub_issues/{issueId} {
+      allow get: if isValidPubId(issueId) && (resource.data.status == 'published' || isPubOwner(resource.data));
+      allow list: if resource.data.status == 'published' || isPubOwner(resource.data);
+      allow create: if isValidPubId(issueId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(issueId) && isPubOwner(resource.data);
+    }
+
+    match /pub_authors/{authorId} {
+      allow get: if isValidPubId(authorId);
+      allow list: if true;
+      allow create: if isValidPubId(authorId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(authorId) && isPubOwner(resource.data);
+    }
+
+    // Strict PII Isolation: only org owner can read or write private student contact details
+    match /pub_author_private/{authorId} {
+      allow get: if isValidPubId(authorId) && isPubOwner(resource.data);
+      allow list: if isPubOwner(resource.data);
+      allow create: if isValidPubId(authorId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(authorId) && isPubOwner(resource.data);
+    }
+
+    match /pub_categories/{categoryId} {
+      allow get: if isValidPubId(categoryId);
+      allow list: if true;
+      allow create: if isValidPubId(categoryId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(categoryId) && isPubOwner(resource.data);
+    }
+
+    match /pub_cfps/{cfpId} {
+      allow get: if isValidPubId(cfpId) && (resource.data.status == 'open' || isPubOwner(resource.data));
+      allow list: if resource.data.status == 'open' || isPubOwner(resource.data);
+      allow create: if isValidPubId(cfpId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(cfpId) && isPubOwner(resource.data);
+    }
+
+    match /pub_outreach/{campaignId} {
+      allow get: if isValidPubId(campaignId) && (resource.data.status == 'published' || isPubOwner(resource.data));
+      allow list: if resource.data.status == 'published' || isPubOwner(resource.data);
+      allow create: if isValidPubId(campaignId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(campaignId) && isPubOwner(resource.data);
+    }
+
+    // Hashed review & contributor portal tokens: strictly owner-only (public validation via Express API)
+    match /pub_review_tokens/{tokenId} {
+      allow read, delete: if isValidPubId(tokenId) && isPubOwner(resource.data);
+      allow create: if isValidPubId(tokenId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update: if isValidPubId(tokenId) && isPubOwner(resource.data);
+    }
+
+    match /pub_comments/{commentId} {
+      allow get: if isValidPubId(commentId) && (resource.data.status == 'approved' || isPubOwner(resource.data));
+      allow list: if resource.data.status == 'approved' || isPubOwner(resource.data);
+      allow create: if isValidPubId(commentId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if isValidPubId(commentId) && isPubOwner(resource.data);
+    }
+
+    match /pub_stats/{orgId} {
+      allow get: if isValidPubId(orgId);
+      allow list: if false;
+      allow create, update: if isValidPubId(orgId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /pub_audit_logs/{logId} {
+      allow read: if isPubOwner(resource.data);
+      allow create: if isValidPubId(logId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /pub_settings/{orgId} {
+      allow get: if isValidPubId(orgId);
+      allow list: if false;
+      allow create, update: if isValidPubId(orgId) && request.auth != null && request.resource.data.accountId == request.auth.uid;
+      allow delete: if false;
+    }
   }
 }

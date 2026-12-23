@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Activity,
   Terminal,
+  BookOpen,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
@@ -53,6 +54,7 @@ export const NotificationSettings: React.FC = () => {
       achievements: true,
       organizers: true,
       treasury: true,
+      publications: true,
       system: true,
     },
     updatedAt: new Date().toISOString(),
@@ -412,6 +414,19 @@ export const NotificationSettings: React.FC = () => {
               type="checkbox"
               checked={prefs.categories.treasury}
               onChange={() => handleToggleCategory('treasury')}
+              className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+            />
+          </label>
+
+          <label className="p-3 rounded-2xl border border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-between cursor-pointer">
+            <div className="flex items-center gap-2.5">
+              <BookOpen className="w-4 h-4 text-[#0B7A5A]" />
+              <span className="text-xs font-bold text-slate-800">Publications & Outreach</span>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.categories.publications ?? true}
+              onChange={() => handleToggleCategory('publications')}
               className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
             />
           </label>

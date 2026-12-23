@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   CalendarDays,
@@ -19,12 +19,15 @@ import {
   Shield,
   Layers,
   FolderTree,
+  BookOpen,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ActiveTab } from '../types';
+import { ActiveTab, Publication } from '../types';
 import { UpcomingProgramsCarousel } from './UpcomingProgramsCarousel';
 import { getProgramEffectiveStatus, getRoleBadgeStyle } from '../utils/helpers';
 import { OrganizerAvatar } from './common/OrganizerAvatar';
+import { publicationsService } from '../services/publicationsService';
+import { formatEditorialDate, PUBLICATION_FORMAT_LABELS } from '../utils/publicationUtils';
 
 interface DashboardProps {
   onOpenAddProgram: () => void;
@@ -46,6 +49,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ onOpenAddProgram, onOpenAd
     viewProgramDetails,
     isPublicView,
   } = useApp();
+
+  const [latestPub, setLatestPub] = useState<Publication | null>(null);
+
+  useEffect(() => {
+    if (!currentOrg?.id) return;
+    publicationsService
+      .fetchWorkspace(currentOrg.id, 'public')
+      .then((ws) => {
+        const published = ws.publications.filter((p) => p.status === 'published');
+        const lead = published.find((p) => p.featuredTier === 'lead') || published[0] || null;
+        setLatestPub(lead);
+      })
+      .catch(() => setLatestPub(null));
+  }, [currentOrg?.id]);
 
   if (!currentOrg) return null;
 
@@ -565,6 +582,47 @@ export const Dashboard: React.FC<DashboardProps> = ({ onOpenAddProgram, onOpenAd
           </div>
         </section>
       )}
+
+      {/* Compact Latest from Publications Strip */}
+      <section className="bg-[#FAF7F0] border border-stone-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B7A5A] inline-flex items-center gap-1.5">
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Latest from Publications</span>
+          </div>
+          {latestPub ? (
+            <>
+              <h3 className="font-editorial-display text-lg sm:text-xl text-slate-900 leading-snug truncate">
+                {latestPub.title}
+              </h3>
+              <p className="text-xs text-slate-600 tabular-nums">
+                {PUBLICATION_FORMAT_LABELS[latestPub.format]} · {latestPub.authorDisplayNames?.join(', ') || 'Editorial Board'} · {formatEditorialDate(latestPub.publishedAt || latestPub.createdAt)}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-600">
+              Explore essays, research papers, multilingual articles, and outreach reports.
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (latestPub) {
+              const url = new URL(window.location.href);
+              url.searchParams.set('tab', 'publications');
+              url.searchParams.set('pub', latestPub.slug || latestPub.id);
+              window.history.replaceState({}, '', url.toString());
+            }
+            setActiveTab('publications');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="shrink-0 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+        >
+          <span>{latestPub ? 'Read Piece' : 'Open Press'}</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </section>
 
       {/* ============================================================== */}
       {/* 8. EXECUTIVE COMMITTEE & OFFICE BEARERS GRID                  */}

@@ -17,6 +17,7 @@ import {
   getDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { registerPublicationsRoutes } from './server/publicationsRoutes';
 
 let serverFirestore: any = null;
 function getServerFirestore() {
@@ -99,6 +100,20 @@ interface DBData {
   program_permissions: any[];
   notification_devices: any[];
   notifications: any[];
+  publications: any[];
+  publication_bodies: any[];
+  pub_revisions: any[];
+  pub_issues: any[];
+  pub_categories: any[];
+  pub_cfps: any[];
+  pub_authors: any[];
+  pub_author_private: any[];
+  pub_review_tokens: any[];
+  pub_outreach: any[];
+  pub_comments: any[];
+  pub_stats: any[];
+  pub_audit_logs: any[];
+  pub_settings: any[];
 }
 
 let memoryCache: DBData | null = null;
@@ -119,6 +134,20 @@ function ensureCollections(data: any): DBData {
     'program_permissions',
     'notification_devices',
     'notifications',
+    'publications',
+    'publication_bodies',
+    'pub_revisions',
+    'pub_issues',
+    'pub_categories',
+    'pub_cfps',
+    'pub_authors',
+    'pub_author_private',
+    'pub_review_tokens',
+    'pub_outreach',
+    'pub_comments',
+    'pub_stats',
+    'pub_audit_logs',
+    'pub_settings',
   ];
   for (const c of collections) {
     if (!Array.isArray(data[c])) {
@@ -533,6 +562,9 @@ setupEntityEndpoints(app, 'repayments');
 setupEntityEndpoints(app, 'transfers');
 setupEntityEndpoints(app, 'audit_logs');
 setupEntityEndpoints(app, 'program_permissions');
+
+// ==================== PUBLICATIONS & OUTREACH API ====================
+registerPublicationsRoutes(app, { readDB, writeDB, uploadsDir });
 
 // ==================== PUBLIC UNRESTRICTED COLLEGE PERMISSION REVIEW API ====================
 // Sync permissions cache between frontend and server database for fail-safe public approval links

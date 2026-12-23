@@ -499,6 +499,225 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "userId", "organizationId", "pushEnabled", "inAppEnabled"]
+    },
+    "Publication": {
+      "title": "Publication",
+      "description": "Lightweight publication index card for feeds and archival discovery",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "accessionId": { "type": "string", "maxLength": 64 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 240 },
+        "deck": { "type": "string", "maxLength": 600 },
+        "format": { "type": "string", "enum": ["article", "essay", "poetry", "research", "newsletter", "outreach", "press_clipping", "audio_video"] },
+        "language": { "type": "string", "maxLength": 40 },
+        "textDirection": { "type": "string", "enum": ["ltr", "rtl"] },
+        "status": { "type": "string", "enum": ["draft", "submitted", "under_review", "changes_required", "faculty_endorsed", "scheduled", "published", "rejected", "archived"] },
+        "featuredTier": { "type": "string", "enum": ["lead", "featured", "standard"] },
+        "viewsCount": { "type": "number" },
+        "appreciationsCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "accountId", "orgId", "title", "format", "status"]
+    },
+    "PublicationBody": {
+      "title": "PublicationBody",
+      "description": "Heavy manuscript prose, footnotes, and editorial notes separated from index docs",
+      "type": "object",
+      "properties": {
+        "publicationId": { "type": "string", "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "markdownContent": { "type": "string", "maxLength": 200000 },
+        "editorNotes": { "type": "string", "maxLength": 20000 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["publicationId", "accountId", "orgId", "markdownContent"]
+    },
+    "PublicationRevision": {
+      "title": "PublicationRevision",
+      "description": "Subcollection tracking editorial feedback rounds and status changes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "publicationId": { "type": "string" },
+        "status": { "type": "string" },
+        "action": { "type": "string", "maxLength": 120 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 80 },
+        "feedback": { "type": "string", "maxLength": 5000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "publicationId", "status", "action", "createdAt"]
+    },
+    "PublicationIssue": {
+      "title": "PublicationIssue",
+      "description": "Curated digital magazine volumes and issues",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "volume": { "type": "string", "maxLength": 40 },
+        "issueNumber": { "type": "string", "maxLength": 40 },
+        "editorsNote": { "type": "string", "maxLength": 10000 },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "releaseDate": { "type": "string" }
+      },
+      "required": ["id", "accountId", "orgId", "title", "status"]
+    },
+    "PublicationAuthor": {
+      "title": "PublicationAuthor",
+      "description": "Public-safe contributor profile (PII isolated in pub_author_private)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 80 },
+        "departmentOrClass": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "publishedCount": { "type": "number" },
+        "totalViews": { "type": "number" }
+      },
+      "required": ["id", "accountId", "orgId", "displayName", "role"]
+    },
+    "PublicationAuthorPrivate": {
+      "title": "PublicationAuthorPrivate",
+      "description": "Isolated PII record for student author contact details",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "rollNumber": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["authorId", "accountId", "orgId"]
+    },
+    "PublicationCategory": {
+      "title": "PublicationCategory",
+      "description": "Editorial section categories and default point mappings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "name": { "type": "string", "maxLength": 100 },
+        "slug": { "type": "string", "maxLength": 100 },
+        "defaultPoints": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "accountId", "orgId", "name", "slug"]
+    },
+    "PublicationCFP": {
+      "title": "PublicationCFP",
+      "description": "Calls for Submissions with theme, deadline, and accepted languages",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 180 },
+        "deadline": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "closed"] }
+      },
+      "required": ["id", "accountId", "orgId", "title", "status"]
+    },
+    "OutreachCampaign": {
+      "title": "OutreachCampaign",
+      "description": "Community outreach campaign log with verified impact figures",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "campaignType": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 200 },
+        "beneficiariesCount": { "type": "number" },
+        "volunteersCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] }
+      },
+      "required": ["id", "accountId", "orgId", "title", "status"]
+    },
+    "PublicationReviewToken": {
+      "title": "PublicationReviewToken",
+      "description": "Hashed opaque tokens for faculty review and contributor submission portals",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "tokenHash": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["faculty_review", "contributor_portal"] },
+        "expiresAt": { "type": "string" },
+        "revoked": { "type": "boolean" }
+      },
+      "required": ["id", "accountId", "orgId", "tokenHash", "scope"]
+    },
+    "PublicationComment": {
+      "title": "PublicationComment",
+      "description": "Pre-moderated reader comments (disabled by default)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "publicationId": { "type": "string" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "hidden"] }
+      },
+      "required": ["id", "accountId", "orgId", "publicationId", "body", "status"]
+    },
+    "PublicationStats": {
+      "title": "PublicationStats",
+      "description": "Pre-aggregated organization publication and outreach metrics",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "publishedTotal": { "type": "number" },
+        "outreachTotal": { "type": "number" },
+        "beneficiariesTotal": { "type": "number" },
+        "totalReads": { "type": "number" }
+      },
+      "required": ["orgId", "accountId"]
+    },
+    "PublicationAuditLog": {
+      "title": "PublicationAuditLog",
+      "description": "Append-only editorial action audit log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "accountId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "accountId", "orgId", "action", "timestamp"]
+    },
+    "PublicationSettings": {
+      "title": "PublicationSettings",
+      "description": "Per-organization editorial workflow and comment moderation settings",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "openSubmissionsEnabled": { "type": "boolean" },
+        "commentsEnabled": { "type": "boolean" },
+        "autoAwardPointsDefault": { "type": "boolean" }
+      },
+      "required": ["orgId", "accountId"]
     }
   },
   "firestore": {
@@ -613,6 +832,62 @@
     "/notification_preferences/{prefId}": {
       "schema": "NotificationPreferences",
       "description": "User notification preferences and category toggles"
+    },
+    "/publications/{publicationId}": {
+      "schema": "Publication",
+      "description": "Publication index cards (published docs readable publicly)"
+    },
+    "/publications/{publicationId}/revisions/{revisionId}": {
+      "schema": "PublicationRevision",
+      "description": "Editorial feedback rounds and transition history"
+    },
+    "/publication_bodies/{publicationId}": {
+      "schema": "PublicationBody",
+      "description": "Full manuscript markdown and footnotes separated from feed index"
+    },
+    "/pub_issues/{issueId}": {
+      "schema": "PublicationIssue",
+      "description": "Curated digital magazine volumes and issues"
+    },
+    "/pub_authors/{authorId}": {
+      "schema": "PublicationAuthor",
+      "description": "Public-safe contributor portfolios"
+    },
+    "/pub_author_private/{authorId}": {
+      "schema": "PublicationAuthorPrivate",
+      "description": "Isolated PII contact records restricted to organization owner"
+    },
+    "/pub_categories/{categoryId}": {
+      "schema": "PublicationCategory",
+      "description": "Editorial categories and default Student Points values"
+    },
+    "/pub_cfps/{cfpId}": {
+      "schema": "PublicationCFP",
+      "description": "Open Calls for Submissions"
+    },
+    "/pub_outreach/{campaignId}": {
+      "schema": "OutreachCampaign",
+      "description": "Outreach campaign impact records"
+    },
+    "/pub_review_tokens/{tokenId}": {
+      "schema": "PublicationReviewToken",
+      "description": "Hashed tokens for external faculty review and contributor portals"
+    },
+    "/pub_comments/{commentId}": {
+      "schema": "PublicationComment",
+      "description": "Moderated reader comments (disabled by default)"
+    },
+    "/pub_stats/{orgId}": {
+      "schema": "PublicationStats",
+      "description": "Pre-aggregated publication and outreach KPIs"
+    },
+    "/pub_audit_logs/{logId}": {
+      "schema": "PublicationAuditLog",
+      "description": "Immutable editorial audit log"
+    },
+    "/pub_settings/{orgId}": {
+      "schema": "PublicationSettings",
+      "description": "Per-organization publication settings"
     }
   }
 }

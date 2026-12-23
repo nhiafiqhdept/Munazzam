@@ -43,6 +43,84 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NotificationCenter } from './components/notifications/NotificationCenter';
 import { NotificationSettings } from './components/notifications/NotificationSettings';
 import { NotificationPermissionBanner } from './components/notifications/NotificationPermissionBanner';
+import { PublicationsPortal } from './components/publications/PublicationsPortal';
+import { StandaloneContributorPortal } from './components/publications/StandaloneContributorPortal';
+import { PublicFacultyReviewView } from './components/publications/PublicFacultyReviewView';
+import { StandaloneReadingArena } from './components/publications/StandaloneReadingArena';
+
+function extractReadingArenaParams(): {
+  orgId: string;
+  pubKey: string | null;
+  shelf: 'archive' | 'issues' | 'outreach' | 'offline';
+} | null {
+  if (typeof window === 'undefined') return null;
+  const pathname = window.location.pathname || '';
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+
+  const parseQuery = (q: string) => new URLSearchParams(q.startsWith('?') ? q : `?${q}`);
+  const searchParams = parseQuery(search);
+  const hashQuery = hash.includes('?') ? hash.substring(hash.indexOf('?') + 1) : '';
+  const hashParams = hashQuery ? parseQuery(hashQuery) : new URLSearchParams();
+
+  let orgId =
+    searchParams.get('reading_arena') ||
+    searchParams.get('arena') ||
+    hashParams.get('reading_arena') ||
+    hashParams.get('arena') ||
+    '';
+
+  const prefix = '/reading-arena/';
+  if (!orgId && pathname.includes(prefix)) {
+    const raw = pathname.substring(pathname.indexOf(prefix) + prefix.length);
+    orgId = raw.split('/')[0].split('?')[0].split('#')[0];
+  }
+
+  orgId = decodeURIComponent(orgId.trim());
+  if (!orgId) return null;
+
+  const pubKey = searchParams.get('pub') || hashParams.get('pub') || null;
+  const rawShelf = (searchParams.get('shelf') || hashParams.get('shelf') || 'archive').toLowerCase();
+  const shelf =
+    rawShelf === 'issues' || rawShelf === 'outreach' || rawShelf === 'offline'
+      ? rawShelf
+      : 'archive';
+
+  return { orgId, pubKey, shelf };
+}
+
+function extractPublicPubPortalToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+  if (search.includes('pub_portal=')) {
+    const params = new URLSearchParams(search);
+    const val = params.get('pub_portal');
+    if (val) return decodeURIComponent(val.trim());
+  }
+  if (hash.includes('pub_portal=')) {
+    const q = hash.includes('?') ? hash.substring(hash.indexOf('?') + 1) : hash.substring(1);
+    const params = new URLSearchParams(q);
+    const val = params.get('pub_portal');
+    if (val) return decodeURIComponent(val.trim());
+  }
+  return null;
+}
+
+function extractPublicPubReviewToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const href = window.location.href || '';
+  const pathname = window.location.pathname || '';
+  const prefix = '/public/publication-review/';
+  if (pathname.includes(prefix)) {
+    const raw = pathname.substring(pathname.indexOf(prefix) + prefix.length);
+    const tok = raw.split('/')[0].split('?')[0].split('#')[0];
+    if (tok && tok.trim()) return decodeURIComponent(tok.trim());
+  }
+  const prtMatch = href.match(/(prt_[a-zA-Z0-9_-]+)/);
+  if (prtMatch && prtMatch[1]) return prtMatch[1].trim();
+  return null;
+}
 
 function extractPublicOrgSearchableName(): string | null {
   if (typeof window === 'undefined') return null;
@@ -311,6 +389,8 @@ const MainLayout: React.FC = () => {
         {activeTab === 'treasury-reports' && !isPublicView && <ReportsView />}
 
         {activeTab === 'student-points' && <StudentPointsPortal />}
+
+        {activeTab === 'publications' && <PublicationsPortal />}
 
         {activeTab === 'notifications' && !isPublicView && (
           <div className="space-y-6">
@@ -640,6 +720,40 @@ export function App() {
   const isPublicRoute = isPublicCollegePermissionRoute();
   const publicPermissionToken = extractPublicPermissionToken();
   const publicOrgSearchableName = extractPublicOrgSearchableName();
+  const publicPubPortalToken = extractPublicPubPortalToken();
+  const publicPubReviewToken = extractPublicPubReviewToken();
+  const readingArenaParams = extractReadingArenaParams();
+
+  if (readingArenaParams) {
+    return (
+      <ErrorBoundary fallbackTitle="Publications Reading Arena">
+        <OfflineBanner />
+        <StandaloneReadingArena
+          orgId={readingArenaParams.orgId}
+          initialPubKey={readingArenaParams.pubKey}
+          initialShelf={readingArenaParams.shelf}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  if (publicPubReviewToken) {
+    return (
+      <ErrorBoundary fallbackTitle="Faculty Manuscript Review Portal">
+        <OfflineBanner />
+        <PublicFacultyReviewView token={publicPubReviewToken} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (publicPubPortalToken) {
+    return (
+      <ErrorBoundary fallbackTitle="Contributor Submission Portal">
+        <OfflineBanner />
+        <StandaloneContributorPortal token={publicPubPortalToken} />
+      </ErrorBoundary>
+    );
+  }
 
   if (publicOrgSearchableName) {
     return (

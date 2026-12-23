@@ -43,6 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'programs' as const, label: 'Programs' },
     { id: 'treasury-dashboard' as const, label: 'Treasury' },
     { id: 'student-points' as const, label: 'Points' },
+    { id: 'publications' as const, label: 'Publications' },
   ];
 
   const isNavActive = (id: string) => {
@@ -51,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (id === 'programs') return activeTab === 'programs' || activeTab === 'program_details' || activeTab === 'program-details';
     if (id === 'treasury-dashboard') return activeTab.startsWith('treasury');
     if (id === 'student-points') return activeTab === 'student-points';
+    if (id === 'publications') return activeTab === 'publications';
     return false;
   };
 

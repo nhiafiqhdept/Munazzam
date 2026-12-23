@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { Program, ProgramMedia } from '../types';
 import { useApp } from '../context/AppContext';
+import { ProgramPublicationsStrip } from './publications/ProgramPublicationsStrip';
 import {
   formatDate,
   formatFullDate,
@@ -1228,6 +1229,15 @@ export const ProgramDetailsView: React.FC<ProgramDetailsViewProps> = ({ onOpenEd
             </button>
           </div>
         </div>
+      )}
+
+      {/* Linked Publications & Outreach Coverage */}
+      {currentOrg && (
+        <ProgramPublicationsStrip
+          orgId={currentOrg.id}
+          programId={program.id}
+          isAdmin={isAdmin}
+        />
       )}
 
       {/* Add Proof Modal */}

@@ -226,7 +226,8 @@ export type ActiveTab =
   | 'treasury-cashbook'
   | 'treasury-reports'
   | 'student-points'
-  | 'program-categories';
+  | 'program-categories'
+  | 'publications';
 
 export type NotificationType =
   | 'program_created'
@@ -251,7 +252,13 @@ export type NotificationType =
   | 'organizer_added'
   | 'organizer_updated'
   | 'treasury_transaction'
-  | 'system_update';
+  | 'system_update'
+  | 'publication_submitted'
+  | 'publication_published'
+  | 'publication_changes_requested'
+  | 'publication_rejected'
+  | 'publication_endorsed'
+  | 'outreach_logged';
 
 export type NotificationCategory =
   | 'programs'
@@ -261,6 +268,7 @@ export type NotificationCategory =
   | 'achievements'
   | 'organizers'
   | 'treasury'
+  | 'publications'
   | 'system';
 
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'urgent';
@@ -278,7 +286,7 @@ export interface AppNotification {
   createdAt: string;
   isRead: boolean;
   readAt?: string;
-  entityType?: 'program' | 'permission' | 'subwing' | 'suborg' | 'achievement' | 'organizer' | 'treasury' | 'system';
+  entityType?: 'program' | 'permission' | 'subwing' | 'suborg' | 'achievement' | 'organizer' | 'treasury' | 'publication' | 'outreach' | 'system';
   entityId?: string;
   route?: string;
   priority?: NotificationPriority;
@@ -314,6 +322,7 @@ export interface NotificationPreferences {
     achievements: boolean;
     organizers: boolean;
     treasury: boolean;
+    publications?: boolean;
     system: boolean;
   };
   updatedAt: string;
@@ -450,4 +459,316 @@ export interface AppState {
   adminPin: string;
   isPublicView?: boolean;
 }
+
+// =====================================================================
+// Publications & Outreach Module Types
+// =====================================================================
+
+export type PublicationFormat =
+  | 'article'
+  | 'essay'
+  | 'story'
+  | 'writing'
+  | 'diary'
+  | 'poetry'
+  | 'research'
+  | 'newsletter'
+  | 'outreach'
+  | 'press_clipping'
+  | 'audio_video';
+
+export type StudentAgeGroup = '10-12' | '13-15' | '16-18' | '19-20';
+
+export type PublicationStatus =
+  | 'draft'
+  | 'submitted'
+  | 'under_review'
+  | 'changes_required'
+  | 'faculty_endorsed'
+  | 'scheduled'
+  | 'published'
+  | 'rejected'
+  | 'archived';
+
+export type PublicationLanguage = 'English' | 'Arabic' | 'Urdu' | 'Malayalam' | 'Bilingual' | 'Other';
+
+export type FeaturedTier = 'lead' | 'featured' | 'standard';
+
+export interface Publication {
+  id: string;
+  orgId: string;
+  accessionId?: string;
+  trackingCode?: string;
+  slug: string;
+  title: string;
+  deck: string;
+  format: PublicationFormat;
+  studentAge?: number;
+  studentAgeGroup?: StudentAgeGroup;
+  categoryId: string;
+  categoryName?: string;
+  language: PublicationLanguage;
+  textDirection: 'ltr' | 'rtl';
+  coverUrl?: string;
+  coverCaption?: string;
+  pdfUrl?: string;
+  mediaUrl?: string;
+  externalUrl?: string;
+  sourceName?: string;
+  readTimeMin: number;
+  authorIds: string[];
+  authorDisplayNames: string[];
+  isAnonymousReview?: boolean;
+  status: PublicationStatus;
+  featuredTier: FeaturedTier;
+  issueId?: string;
+  programId?: string;
+  cfpId?: string;
+  subWingId?: string;
+  subOrgId?: string;
+  academicYear?: string;
+  publishedAt?: string;
+  scheduledFor?: string;
+  viewsCount: number;
+  appreciationsCount: number;
+  pointsAwarded?: number;
+  pointsTransactionId?: string;
+  keywords: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicationFootnote {
+  id: string;
+  marker: string;
+  text: string;
+}
+
+export interface PublicationFigure {
+  id: string;
+  url: string;
+  caption: string;
+  label?: string;
+}
+
+export interface PublicationCitationsMeta {
+  authors?: string;
+  journalOrBook?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  publisher?: string;
+  doi?: string;
+  year?: string;
+}
+
+export interface PublicationChecklistState {
+  originality: boolean;
+  citations: boolean;
+  clarity: boolean;
+  mediaPermissions: boolean;
+  sensitivityReview: boolean;
+}
+
+export interface PublicationBody {
+  publicationId: string;
+  orgId: string;
+  markdownContent: string;
+  footnotes: PublicationFootnote[];
+  pullQuotes: string[];
+  figureCaptions: PublicationFigure[];
+  citationsMeta?: PublicationCitationsMeta;
+  editorNotes?: string;
+  checklistState?: PublicationChecklistState;
+  declarationAcceptedAt?: string;
+  updatedAt: string;
+}
+
+export interface PublicationRevision {
+  id: string;
+  publicationId: string;
+  orgId: string;
+  status: PublicationStatus;
+  action: string;
+  actorName: string;
+  actorRole: string;
+  feedback?: string;
+  createdAt: string;
+}
+
+export interface PublicationIssueSection {
+  heading: string;
+  publicationIds: string[];
+}
+
+export interface PublicationIssue {
+  id: string;
+  orgId: string;
+  title: string;
+  volume: string;
+  issueNumber: string;
+  serialCode?: string;
+  coverUrl?: string;
+  editorsNote: string;
+  releaseDate: string;
+  sections: PublicationIssueSection[];
+  pdfAnthologyUrl?: string;
+  linkedProgramId?: string;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicationAuthor {
+  id: string;
+  orgId: string;
+  displayName: string;
+  avatarUrl?: string;
+  role: string;
+  departmentOrClass?: string;
+  batch?: string;
+  bio?: string;
+  socialLink?: string;
+  subOrgId?: string;
+  organizerId?: string;
+  publishedCount: number;
+  totalViews: number;
+  featured?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicationAuthorPrivate {
+  authorId: string;
+  orgId: string;
+  email?: string;
+  phone?: string;
+  rollNumber?: string;
+  updatedAt: string;
+}
+
+export interface PublicationCategory {
+  id: string;
+  orgId: string;
+  name: string;
+  slug: string;
+  description?: string;
+  defaultPoints: number;
+  allowedFormats: PublicationFormat[];
+  displayOrder: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicationCFP {
+  id: string;
+  orgId: string;
+  title: string;
+  theme: string;
+  guidelines: string;
+  wordCountRange: string;
+  acceptedLanguages: PublicationLanguage[];
+  deadline: string;
+  status: 'open' | 'closed';
+  submissionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OutreachPressLink {
+  id: string;
+  outlet: string;
+  title: string;
+  url: string;
+  date: string;
+  clipImageUrl?: string;
+}
+
+export interface OutreachCampaign {
+  id: string;
+  orgId: string;
+  title: string;
+  campaignType: string;
+  dateStart: string;
+  dateEnd?: string;
+  location: string;
+  beneficiariesCount: number;
+  volunteersCount: number;
+  partners: string[];
+  fundingNote?: string;
+  summary: string;
+  linkedProgramId?: string;
+  linkedPublicationId?: string;
+  pressLinks: OutreachPressLink[];
+  galleryUrls: string[];
+  reportPdfUrl?: string;
+  verifiedBy?: string;
+  status: 'draft' | 'published';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicationReviewToken {
+  id: string;
+  orgId: string;
+  tokenHash: string;
+  tokenPreview: string;
+  rawToken?: string;
+  scope: 'faculty_review' | 'contributor_portal';
+  label?: string;
+  targetPublicationId?: string;
+  reviewerName?: string;
+  expiresAt: string;
+  revoked: boolean;
+  usedCount: number;
+  lastAction?: string;
+  lastActionAt?: string;
+  createdAt: string;
+}
+
+export interface PublicationComment {
+  id: string;
+  orgId: string;
+  publicationId: string;
+  authorName: string;
+  body: string;
+  status: 'pending' | 'approved' | 'hidden';
+  createdAt: string;
+}
+
+export interface PublicationStats {
+  orgId: string;
+  publishedTotal: number;
+  outreachTotal: number;
+  beneficiariesTotal: number;
+  totalReads: number;
+  totalAppreciations: number;
+  monthlyReadsMap: Record<string, number>;
+  updatedAt: string;
+}
+
+export interface PublicationAuditLog {
+  id: string;
+  orgId: string;
+  entityType: 'publication' | 'issue' | 'outreach' | 'comment' | 'token' | 'cfp' | 'category';
+  entityId: string;
+  action: string;
+  details: string;
+  actorName: string;
+  timestamp: string;
+}
+
+export interface PublicationSettings {
+  orgId: string;
+  openSubmissionsEnabled: boolean;
+  commentsEnabled: boolean;
+  autoAwardPointsDefault: boolean;
+  portalPasskey?: string;
+  allowedEmailDomain?: string;
+  chiefEditorName?: string;
+  publicationMasthead?: string;
+  updatedAt: string;
+}
+
 

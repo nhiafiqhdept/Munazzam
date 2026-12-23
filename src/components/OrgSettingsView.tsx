@@ -18,6 +18,7 @@ import { useApp } from '../context/AppContext';
 import { uploadFile, DEFAULT_ORG_LOGO, optimizeImageFile, isImageFile } from '../utils/helpers';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { PWAInstallModal } from './pwa/PWAInstallModal';
+import { publicationsService } from '../services/publicationsService';
 import { ProgramCategorySettings } from './ProgramCategorySettings';
 
 interface OrgSettingsViewProps {
@@ -157,9 +158,17 @@ export const OrgSettingsView: React.FC<OrgSettingsViewProps> = ({
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const jsonStr = exportDataJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
+    let mergedStr = jsonStr;
+    try {
+      const parsed = JSON.parse(jsonStr);
+      const pubWorkspace = await publicationsService.fetchWorkspace(currentOrg.id, 'admin');
+      mergedStr = JSON.stringify({ ...parsed, publicationsWorkspace: pubWorkspace }, null, 2);
+    } catch {
+      // Keep base export if publications workspace is unavailable
+    }
+    const blob = new Blob([mergedStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
