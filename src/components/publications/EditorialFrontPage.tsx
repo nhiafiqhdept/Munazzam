@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   BookOpen,
@@ -157,6 +157,22 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
     if (defaultShelf === 'offline' && !showOfflineShelf && visibleShelfTabs[0]) return visibleShelfTabs[0].id;
     return defaultShelf;
   });
+
+  // Auto-switch shelf when admin hides the currently open tab
+  useEffect(() => {
+    if (visibleShelfTabs.length === 0) return;
+    if (!visibleShelfTabs.some((t) => t.id === activeShelf)) {
+      setActiveShelf(visibleShelfTabs[0].id);
+    }
+  }, [visibleShelfTabs, activeShelf]);
+
+  // Reset format filter if admin disables the currently selected format
+  useEffect(() => {
+    if (formatFilter !== 'all' && !availableFormats.includes(formatFilter)) {
+      setFormatFilter('all');
+    }
+  }, [availableFormats, formatFilter]);
+
   const [selectedAuthor, setSelectedAuthor] = useState<PublicationAuthor | null>(null);
   const [offlineRefresh, setOfflineRefresh] = useState(0);
   const [downloadingIssueId, setDownloadingIssueId] = useState<string | null>(null);
@@ -373,6 +389,10 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
                     alt={sec.title}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
+                    onError={(e) => {
+                      const parent = (e.currentTarget as HTMLImageElement).parentElement;
+                      if (parent) parent.style.display = 'none';
+                    }}
                   />
                 </div>
               )}
@@ -772,7 +792,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         </div>
 
         {/* ARCHIVE */}
-        {activeShelf === 'archive' && (
+        {activeShelf === 'archive' && showArchiveShelf && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <div className="lg:col-span-4 relative">
@@ -945,7 +965,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         )}
 
         {/* ISSUES */}
-        {activeShelf === 'issues' && (
+        {activeShelf === 'issues' && showIssuesShelf && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {issues.filter((i) => i.status === 'published').length === 0 ? (
               <div className="md:col-span-2 py-12 text-center border border-dashed border-stone-300 rounded-xl text-sm text-slate-500">
@@ -1002,7 +1022,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         )}
 
         {/* OUTREACH */}
-        {activeShelf === 'outreach' && (
+        {activeShelf === 'outreach' && showOutreachShelf && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {outreach.length === 0 ? (
               <div className="md:col-span-2 py-12 text-center border border-dashed border-stone-300 rounded-xl text-sm text-slate-500">
@@ -1066,7 +1086,7 @@ export const EditorialFrontPage: React.FC<EditorialFrontPageProps> = ({
         )}
 
         {/* OFFLINE */}
-        {activeShelf === 'offline' && (
+        {activeShelf === 'offline' && showOfflineShelf && (
           <div className="space-y-4">
             {offlineArticles.length === 0 ? (
               <div className="py-12 text-center border border-dashed border-stone-300 rounded-xl space-y-2">

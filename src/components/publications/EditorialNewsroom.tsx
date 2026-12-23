@@ -96,6 +96,10 @@ interface EditorialNewsroomProps {
   onLoadStarter: () => Promise<void>;
   isSeeding: boolean;
   initialTab?: NewsroomTab;
+  tabNonce?: number;
+  onTabChange?: (tab: NewsroomTab) => void;
+  onPreviewHub?: () => void;
+  onSettingsUpdated?: (updated: PublicationSettings) => void;
 }
 
 export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
@@ -120,12 +124,20 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
   onLoadStarter,
   isSeeding,
   initialTab,
+  tabNonce,
+  onTabChange,
+  onPreviewHub,
+  onSettingsUpdated,
 }) => {
   const orgId = org.id;
   const [tab, setTab] = useState<NewsroomTab>(initialTab || 'overview');
   useEffect(() => {
-    if (initialTab) setTab(initialTab);
-  }, [initialTab]);
+    if (initialTab) {
+      setTab(initialTab);
+      onTabChange?.(initialTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTab, tabNonce]);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState('');
 
@@ -583,7 +595,10 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setTab(item.id);
+                onTabChange?.(item.id);
+              }}
               className={`shrink-0 px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors tabular-nums ${
                 active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-100'
               }`}
@@ -606,6 +621,8 @@ export const EditorialNewsroom: React.FC<EditorialNewsroomProps> = ({
           org={org}
           settings={settings}
           onSaved={onRefresh}
+          onSettingsUpdated={onSettingsUpdated}
+          onPreviewHub={onPreviewHub}
           onFlash={flash}
         />
       )}

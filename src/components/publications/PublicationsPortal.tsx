@@ -20,7 +20,10 @@ export const PublicationsPortal: React.FC = () => {
 
   const [mode, setMode] = useState<'hub' | 'newsroom'>('hub');
   const [newsroomInitialTab, setNewsroomInitialTab] = useState<NewsroomTab>('overview');
+  const [newsroomTabNonce, setNewsroomTabNonce] = useState(0);
+  const [activeNewsroomTab, setActiveNewsroomTab] = useState<NewsroomTab>('overview');
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = React.useRef(false);
   const [isSeeding, setIsSeeding] = useState(false);
   const [workspace, setWorkspace] = useState<PublicationsWorkspacePayload>({
     publications: [],
@@ -49,21 +52,28 @@ export const PublicationsPortal: React.FC = () => {
   const [writerFormat, setWriterFormat] = useState<PublicationFormat | undefined>();
   const [copiedArena, setCopiedArena] = useState(false);
 
-  const loadWorkspace = useCallback(async () => {
+  const loadWorkspace = useCallback(async (opts?: { silent?: boolean }) => {
     if (!orgId) return;
-    setLoading(true);
+    const showSpinner = !opts?.silent && !hasLoadedRef.current;
+    if (showSpinner) setLoading(true);
     try {
       const data = await publicationsService.fetchWorkspace(orgId, isAdmin ? 'admin' : 'public');
       setWorkspace(data);
+      hasLoadedRef.current = true;
     } catch (err) {
       console.warn('Publications load error:', err);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }, [orgId, isAdmin]);
 
   useEffect(() => {
+    hasLoadedRef.current = false;
     loadWorkspace();
+  }, [loadWorkspace]);
+
+  const refreshWorkspaceSilent = useCallback(async () => {
+    await loadWorkspace({ silent: true });
   }, [loadWorkspace]);
 
   const openArticle = async (pub: Publication) => {
@@ -229,10 +239,16 @@ export const PublicationsPortal: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setNewsroomInitialTab('layout');
+                    setNewsroomTabNonce((n) => n + 1);
+                    setActiveNewsroomTab('layout');
                     setMode('newsroom');
                   }}
                   title="Add, remove, rename, or reorder publication sections"
-                  className="px-3 py-2.5 bg-white hover:border-[#0B7A5A] border border-stone-300 text-slate-700 hover:text-[#0B7A5A] text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className={`px-3 py-2.5 border text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    mode === 'newsroom' && activeNewsroomTab === 'layout'
+                      ? 'bg-[#0B7A5A] border-[#0B7A5A] text-white'
+                      : 'bg-white hover:border-[#0B7A5A] border-stone-300 text-slate-700 hover:text-[#0B7A5A]'
+                  }`}
                 >
                   <LayoutTemplate className="w-3.5 h-3.5" />
                   <span>Edit Sections</span>
@@ -251,10 +267,14 @@ export const PublicationsPortal: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setNewsroomInitialTab('overview');
+                      setNewsroomTabNonce((n) => n + 1);
+                      setActiveNewsroomTab('overview');
                       setMode('newsroom');
                     }}
                     className={`px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      mode === 'newsroom' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-50'
+                      mode === 'newsroom' && activeNewsroomTab !== 'layout'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-stone-50'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
@@ -315,12 +335,18 @@ export const PublicationsPortal: React.FC = () => {
             place: p.place,
             description: p.description,
           }))}
-          onRefresh={loadWorkspace}
+          onRefresh={refreshWorkspaceSilent}
           onOpenArticle={openArticle}
           onOpenWriter={() => setWriterOpen(true)}
           onLoadStarter={handleLoadStarter}
           isSeeding={isSeeding}
           initialTab={newsroomInitialTab}
+          tabNonce={newsroomTabNonce}
+          onTabChange={setActiveNewsroomTab}
+          onPreviewHub={() => setMode('hub')}
+          onSettingsUpdated={(updated) =>
+            setWorkspace((prev) => ({ ...prev, settings: updated }))
+          }
         />
       ) : (
         <EditorialFrontPage
