@@ -46,6 +46,26 @@ const LANGUAGES: PublicationLanguage[] = [
   'Other',
 ];
 
+function toDateInputValue(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+  const year = valid.getFullYear();
+  const month = String(valid.getMonth() + 1).padStart(2, '0');
+  const day = String(valid.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function dateInputToIso(value: string): string | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || '').trim());
+  if (!m) return undefined;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const d = new Date(year, month - 1, day, 12, 0, 0);
+  if (Number.isNaN(d.getTime())) return undefined;
+  return d.toISOString();
+}
+
 export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
   orgId,
   customTypes,
@@ -61,6 +81,7 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
   const [selectedType, setSelectedType] = useState<string>('article');
   const [customTypeName, setCustomTypeName] = useState('');
   const [language, setLanguage] = useState<PublicationLanguage>('English');
+  const [publicationDate, setPublicationDate] = useState<string>('');
   const [deck, setDeck] = useState('');
   const [content, setContent] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
@@ -102,6 +123,7 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
         setCustomTypeName(editingPub.format);
       }
       setLanguage(editingPub.language || 'English');
+      setPublicationDate(toDateInputValue(editingPub.publishedAt || editingPub.createdAt));
       setDeck(editingPub.deck || '');
       setContent(editingBody?.markdownContent || '');
       setCoverUrl(editingPub.coverUrl || '');
@@ -117,6 +139,7 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
     setSelectedType('article');
     setCustomTypeName('');
     setLanguage('English');
+    setPublicationDate('');
     setDeck('');
     setContent('');
     setCoverUrl('');
@@ -184,6 +207,12 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
       typeValue = slugifyWritingType(customLabel);
     }
 
+    const resolvedPublishedAt = dateInputToIso(publicationDate);
+    if (!resolvedPublishedAt) {
+      setErrorMsg('Please select the specific publication date for this writing.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await simplePublicationsService.publishWriting(
@@ -199,6 +228,7 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
           markdownContent: content,
           coverUrl: coverUrl.trim() || undefined,
           externalUrl: externalUrl.trim() || undefined,
+          publishedAt: resolvedPublishedAt,
         },
         customTypes
       );
@@ -320,8 +350,8 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
           />
         </div>
 
-        {/* Author + Type + Language */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Author + Date + Type + Language */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-800 mb-1.5">
               Author Name <span className="text-rose-500">*</span>
@@ -335,6 +365,23 @@ export const SimplePublishForm: React.FC<SimplePublishFormProps> = ({
               placeholder="e.g., Amina Rahman"
               className="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-[#0B7A5A]"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+              Publication Date <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="date"
+              value={publicationDate}
+              onChange={(e) => setPublicationDate(e.target.value)}
+              required
+              aria-label="Publication Date"
+              className="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-[#0B7A5A]"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">
+              Pick the exact date to show on this writing and PDF.
+            </p>
           </div>
 
           <div>

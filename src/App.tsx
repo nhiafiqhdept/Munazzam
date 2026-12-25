@@ -151,6 +151,7 @@ const MainLayout: React.FC = () => {
     logoutUser,
     user,
     hasConfiguredOrg,
+    orgLoadError,
     isPublicView,
     exitPublicView,
   } = useApp();
@@ -229,6 +230,56 @@ const MainLayout: React.FC = () => {
   const isTreasuryTab = activeTab.startsWith('treasury');
 
   if (!hasConfiguredOrg && !isPublicView) {
+    if (orgLoadError) {
+      return (
+        <div className="min-h-screen bg-slate-900 flex flex-col justify-between items-center p-6 text-white relative">
+          <div className="w-full max-w-7xl mx-auto flex justify-between items-center">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 p-1 border border-emerald-500/20 flex items-center justify-center">
+                <img src="/icon.svg" alt="Munazzam" className="w-full h-full object-contain" onError={(e) => { (e.target as HTMLImageElement).src = '/icon-192x192.png'; }} />
+              </div>
+              <span className="font-bold tracking-tight text-white font-heading text-sm">Munazzam</span>
+            </div>
+            <button
+              onClick={logoutUser}
+              className="text-xs font-semibold text-rose-400 hover:text-rose-300 transition-colors flex items-center gap-1.5 cursor-pointer bg-rose-500/10 border border-rose-500/20 px-3.5 py-1.5 rounded-xl active:scale-95"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout ({user?.username || user?.email})</span>
+            </button>
+          </div>
+
+          <div className="bg-white text-slate-900 rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-200 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-bold font-heading">Could Not Load Your Organization</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Your account is signed in, but we could not retrieve your organization profile right now (due to a connection issue or database limit). Please retry in a moment.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                onClick={() => window.location.reload()}
+                className="flex-1 py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Retry Loading
+              </button>
+              <button
+                onClick={logoutUser}
+                className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+
+          <div className="text-center text-xs text-slate-500 max-w-sm mt-8">
+            &copy; {new Date().getFullYear()} Munazzam. All rights reserved.
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col justify-between items-center p-6 text-white relative">
         <div className="w-full max-w-7xl mx-auto flex justify-between items-center">

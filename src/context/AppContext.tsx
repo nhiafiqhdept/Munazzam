@@ -95,6 +95,7 @@ interface AppContextType {
   user: AuthUser | null;
   authLoading: boolean;
   orgLoading: boolean;
+  orgLoadError: boolean;
   isAuthenticated: boolean;
   hasConfiguredOrg: boolean;
   loginUser: (token: string, user: AuthUser) => void;
@@ -247,6 +248,31 @@ export async function loginByAccountId(accountId: string) {
   }
 }
 
+function readCachedOrgForUid(uid: string): Organization | null {
+  if (!uid) return null;
+  try {
+    const perUidRaw = localStorage.getItem(`local_organizations_${uid}`);
+    if (perUidRaw) {
+      const parsed = JSON.parse(perUidRaw);
+      const match = Array.isArray(parsed) ? parsed.find((o: any) => o?.id === uid) : null;
+      if (match) return match as Organization;
+    }
+    const genericRaw = localStorage.getItem('local_organizations');
+    if (genericRaw) {
+      const parsed = JSON.parse(genericRaw);
+      const match = Array.isArray(parsed) ? parsed.find((o: any) => o?.id === uid) : null;
+      if (match) return match as Organization;
+    }
+  } catch {}
+  return null;
+}
+
+function resolveProfileInitialized(profile: any): boolean {
+  const name = typeof profile?.name === 'string' ? profile.name.trim() : '';
+  const hasRealName = Boolean(name && name.toLowerCase() !== 'my organization');
+  return Boolean(profile?.isInitialized === true || hasRealName);
+}
+
 export const AppProvider: React.FC<{
   children: React.ReactNode;
   isPublicView?: boolean;
@@ -256,6 +282,7 @@ export const AppProvider: React.FC<{
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(!isPublicView);
   const [orgLoading, setOrgLoading] = useState<boolean>(true);
+  const [orgLoadError, setOrgLoadError] = useState<boolean>(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isQuotaExceeded, setIsQuotaExceeded] = useState<boolean>(false);
 
@@ -558,18 +585,15 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubProfile);
 
         // 2. Real-time Organizers listener
-        const qOrg = query(collection(db, 'organizers'), where('accountId', '==', targetAccountId));
+        const qOrg = query(collection(db, 'organizers'), where('accountId', '==', targetAccountId), limit(100));
         const unsubOrg = onSnapshot(qOrg, (orgSnap) => {
-          setIsQuotaExceeded(false);
+          if (!orgSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: Organizer[] = [];
           orgSnap.forEach((docSnap) => {
             const d = docSnap.data();
             const rawPhoto = d.photo || '';
             const isPlaceholder = isGirlOrPlaceholderPhoto(rawPhoto);
             const cleanPhoto = isPlaceholder ? '' : rawPhoto;
-            if (rawPhoto && isPlaceholder) {
-              updateDoc(doc(db, 'organizers', docSnap.id), { photo: '' }).catch(() => {});
-            }
             list.push({
               id: docSnap.id,
               organization_id: targetAccountId!,
@@ -598,9 +622,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubOrg);
 
         // 3. Real-time Program Categories listener
-        const qCat = query(collection(db, 'program_categories'), where('accountId', '==', targetAccountId));
+        const qCat = query(collection(db, 'program_categories'), where('accountId', '==', targetAccountId), limit(100));
         const unsubCat = onSnapshot(qCat, (catSnap) => {
-          setIsQuotaExceeded(false);
+          if (!catSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: ProgramCategory[] = [];
           catSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -623,9 +647,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubCat);
 
         // 3b. Real-time Program Subcategories listener
-        const qSubCat = query(collection(db, 'program_subcategories'), where('accountId', '==', targetAccountId));
+        const qSubCat = query(collection(db, 'program_subcategories'), where('accountId', '==', targetAccountId), limit(100));
         const unsubSubCat = onSnapshot(qSubCat, (subCatSnap) => {
-          setIsQuotaExceeded(false);
+          if (!subCatSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: ProgramSubCategory[] = [];
           subCatSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -649,9 +673,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubSubCat);
 
         // 4. Real-time Programs listener (Official only)
-        const qProg = query(collection(db, 'programs'), where('accountId', '==', targetAccountId));
+        const qProg = query(collection(db, 'programs'), where('accountId', '==', targetAccountId), limit(150));
         const unsubProg = onSnapshot(qProg, (progSnap) => {
-          setIsQuotaExceeded(false);
+          if (!progSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: Program[] = [];
           progSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -698,9 +722,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubProg);
 
         // 5. Real-time Financial Accounts listener (Read-Only for Treasury Dashboard)
-        const qAccs = query(collection(db, 'financial_accounts'), where('accountId', '==', targetAccountId));
+        const qAccs = query(collection(db, 'financial_accounts'), where('accountId', '==', targetAccountId), limit(100));
         const unsubAccs = onSnapshot(qAccs, (accSnap) => {
-          setIsQuotaExceeded(false);
+          if (!accSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: FinancialAccount[] = [];
           accSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -721,9 +745,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubAccs);
 
         // 6. Real-time Incomes listener
-        const qInc = query(collection(db, 'incomes'), where('accountId', '==', targetAccountId));
+        const qInc = query(collection(db, 'incomes'), where('accountId', '==', targetAccountId), limit(150));
         const unsubInc = onSnapshot(qInc, (incSnap) => {
-          setIsQuotaExceeded(false);
+          if (!incSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: Income[] = [];
           incSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -749,9 +773,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubInc);
 
         // 7. Real-time Expenses listener
-        const qExp = query(collection(db, 'expenses'), where('accountId', '==', targetAccountId));
+        const qExp = query(collection(db, 'expenses'), where('accountId', '==', targetAccountId), limit(150));
         const unsubExp = onSnapshot(qExp, (expSnap) => {
-          setIsQuotaExceeded(false);
+          if (!expSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: Expense[] = [];
           expSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -777,9 +801,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubExp);
 
         // 8. Real-time Transfers listener
-        const qTr = query(collection(db, 'transfers'), where('accountId', '==', targetAccountId));
+        const qTr = query(collection(db, 'transfers'), where('accountId', '==', targetAccountId), limit(150));
         const unsubTr = onSnapshot(qTr, (trSnap) => {
-          setIsQuotaExceeded(false);
+          if (!trSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: AccountTransfer[] = [];
           trSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -801,9 +825,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubTr);
 
         // 9. Real-time Loans listener
-        const qLoans = query(collection(db, 'loans'), where('accountId', '==', targetAccountId));
+        const qLoans = query(collection(db, 'loans'), where('accountId', '==', targetAccountId), limit(150));
         const unsubLoans = onSnapshot(qLoans, (loanSnap) => {
-          setIsQuotaExceeded(false);
+          if (!loanSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: Loan[] = [];
           loanSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -831,9 +855,9 @@ export const AppProvider: React.FC<{
         unsubs.push(unsubLoans);
 
         // 10. Real-time Loan Repayments listener
-        const qRep = query(collection(db, 'repayments'), where('accountId', '==', targetAccountId));
+        const qRep = query(collection(db, 'repayments'), where('accountId', '==', targetAccountId), limit(150));
         const unsubRep = onSnapshot(qRep, (repSnap) => {
-          setIsQuotaExceeded(false);
+          if (!repSnap.metadata.fromCache) setIsQuotaExceeded(false);
           const list: LoanRepayment[] = [];
           repSnap.forEach((docSnap) => {
             const d = docSnap.data();
@@ -907,31 +931,100 @@ export const AppProvider: React.FC<{
           };
 
           localStorage.setItem('org_token', idToken);
+          setOrgLoadError(false);
+
+          const cachedOrg = readCachedOrgForUid(firebaseUser.uid);
+          if (cachedOrg) {
+            setOrganizations([cachedOrg]);
+            setCurrentOrgId(firebaseUser.uid);
+          } else {
+            setOrgLoading(true);
+          }
+
           setToken(idToken);
           setUser(authUser);
           setIsAuthenticated(true);
 
-          // Verify/create account document in Firestore using cache-aware read with server fallback
+          // Verify/create account document safely without ever overwriting an existing account on read errors
           if (db && firebaseUser.uid) {
-            const docSnap = await loginByAccountId(firebaseUser.uid);
-            if (!docSnap || !docSnap.exists()) {
-              const accountRef = doc(db, 'accounts', firebaseUser.uid);
-              const now = new Date().toISOString();
-              await setDoc(accountRef, {
-                accountId: firebaseUser.uid,
-                email: firebaseUser.email,
-                createdAt: now,
-                updatedAt: now,
-                status: 'active',
-                profile: {
-                  name: 'My Organization',
-                  college_name: 'Main Campus',
-                  tagline: 'Excellence in Action',
-                  logo: '',
+            const accountRef = doc(db, 'accounts', firebaseUser.uid);
+            let docSnap = null;
+            let readSucceeded = false;
+
+            try {
+              docSnap = await getDoc(accountRef);
+              readSucceeded = true;
+            } catch (readErr: any) {
+              if (readErr?.code === 'resource-exhausted') {
+                try {
+                  window.dispatchEvent(new CustomEvent('firestore-quota-exceeded'));
+                } catch {}
+              } else {
+                try {
+                  docSnap = await getDocFromServer(accountRef);
+                  readSucceeded = true;
+                } catch (serverErr: any) {
+                  if (serverErr?.code === 'resource-exhausted') {
+                    try {
+                      window.dispatchEvent(new CustomEvent('firestore-quota-exceeded'));
+                    } catch {}
+                  }
+                  console.warn('Account lookup failed; skipping account creation:', serverErr);
+                }
+              }
+            }
+
+            if (readSucceeded && docSnap) {
+              if (docSnap.exists()) {
+                const data = docSnap.data();
+                const profile = data.profile || {};
+                const orgObj: Organization = {
+                  id: firebaseUser.uid,
+                  name: profile.name || 'My Organization',
+                  college_name: profile.college_name || 'Main Campus',
+                  logo: profile.logo || '',
+                  tagline: profile.tagline || '',
+                  established_year: profile.established_year || '',
+                  description: profile.description || '',
+                  email: profile.email || data.email || firebaseUser.email || '',
+                  website: profile.website || '',
+                  created_at: data.createdAt || new Date().toISOString(),
+                  updated_at: data.updatedAt || new Date().toISOString(),
+                  isInitialized: resolveProfileInitialized(profile),
+                  about: profile.about || '',
+                  academic_year: profile.academic_year || '',
+                  searchableName: profile.searchableName || '',
+                };
+                setOrganizations([orgObj]);
+                setCurrentOrgId(firebaseUser.uid);
+                setOrgLoadError(false);
+                setOrgLoading(false);
+                try {
+                  localStorage.setItem('local_organizations', JSON.stringify([orgObj]));
+                  localStorage.setItem(`local_organizations_${firebaseUser.uid}`, JSON.stringify([orgObj]));
+                  localStorage.setItem('local_currentOrgId', firebaseUser.uid);
+                } catch {}
+              } else if (!cachedOrg) {
+                const now = new Date().toISOString();
+                await setDoc(accountRef, {
+                  accountId: firebaseUser.uid,
                   email: firebaseUser.email,
-                  isInitialized: false,
-                },
-              });
+                  createdAt: now,
+                  updatedAt: now,
+                  status: 'active',
+                  profile: {
+                    name: 'My Organization',
+                    college_name: 'Main Campus',
+                    tagline: 'Excellence in Action',
+                    logo: '',
+                    email: firebaseUser.email,
+                    isInitialized: false,
+                  },
+                });
+              }
+            } else if (!cachedOrg) {
+              setOrgLoadError(true);
+              setOrgLoading(false);
             }
           }
         } catch (err: any) {
@@ -942,6 +1035,10 @@ export const AppProvider: React.FC<{
             } catch {}
           } else {
             console.error('Error handling Firebase auth state:', err);
+          }
+          if (!readCachedOrgForUid(firebaseUser.uid)) {
+            setOrgLoadError(true);
+            setOrgLoading(false);
           }
         } finally {
           setAuthLoading(false);
@@ -968,6 +1065,7 @@ export const AppProvider: React.FC<{
         setLoans([]);
         setLoanRepayments([]);
         setAuditLogs([]);
+        setOrgLoadError(false);
         setAuthLoading(false);
         setOrgLoading(false);
       }
@@ -977,6 +1075,15 @@ export const AppProvider: React.FC<{
   }, []);
 
   const loginUser = useCallback((newToken: string, newUser: AuthUser) => {
+    setOrgLoadError(false);
+    const cachedOrg = readCachedOrgForUid(newUser.id);
+    if (cachedOrg) {
+      setOrganizations([cachedOrg]);
+      setCurrentOrgId(newUser.id);
+      setOrgLoading(false);
+    } else {
+      setOrgLoading(true);
+    }
     setToken(newToken);
     setUser(newUser);
     setIsAuthenticated(true);
@@ -1002,6 +1109,8 @@ export const AppProvider: React.FC<{
       localStorage.removeItem('org_token');
       localStorage.removeItem('last_org_name');
       localStorage.removeItem('last_org_logo');
+      localStorage.removeItem('local_organizations');
+      localStorage.removeItem('local_currentOrgId');
     } catch (e) {
       console.warn('Could not clear local storage on logout:', e);
     }
@@ -1009,6 +1118,7 @@ export const AppProvider: React.FC<{
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);
+    setOrgLoadError(false);
     setOrganizations([]);
     setCurrentOrgId('');
     setOrganizers([]);
@@ -1054,10 +1164,11 @@ export const AppProvider: React.FC<{
     attachAuthListener(`auth_org_${uid}`, () => {
       return onSnapshot(doc(db, 'accounts', uid), (snapshot) => {
         if (snapshot.exists()) {
-          setIsQuotaExceeded(false);
+          if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
+          setOrgLoadError(false);
           const data = snapshot.data();
           const profile = data.profile || {};
-          const isInitialized = profile.isInitialized ?? (profile.name && profile.name !== 'My Organization' && profile.name !== '');
+          const isInitialized = resolveProfileInitialized(profile);
           const orgObj: Organization = {
             id: uid,
             name: profile.name || 'My Organization',
@@ -1080,6 +1191,7 @@ export const AppProvider: React.FC<{
 
           try {
             localStorage.setItem('local_organizations', JSON.stringify([orgObj]));
+            localStorage.setItem(`local_organizations_${uid}`, JSON.stringify([orgObj]));
             localStorage.setItem('local_currentOrgId', uid);
           } catch {}
 
@@ -1088,25 +1200,60 @@ export const AppProvider: React.FC<{
 
           if (profile.searchableName) {
             const sName = profile.searchableName.trim().toUpperCase();
-            setDoc(doc(db, 'public_organizations', sName), {
+            const logoStr = String(profile.logo || '');
+            const syncPayload = {
               accountId: uid,
               searchableName: sName,
               name: profile.name || 'Organization',
               college_name: profile.college_name || 'Main Campus',
               tagline: profile.tagline || '',
-              logo: profile.logo || '',
+              logo: logoStr,
               established_year: profile.established_year || '',
               description: profile.description || '',
               email: profile.email || data.email || user.email || '',
               website: profile.website || '',
               about: profile.about || '',
               academic_year: profile.academic_year || '',
-              updatedAt: data.updatedAt || new Date().toISOString(),
-            }, { merge: true }).catch(() => {});
+            };
+            const signature = JSON.stringify({
+              ...syncPayload,
+              logo: `${logoStr.length}:${logoStr.slice(-24)}`,
+            });
+            const sigKey = `last_synced_pub_org_${uid}`;
+            let alreadySynced = false;
+            try {
+              alreadySynced = localStorage.getItem(sigKey) === signature;
+            } catch {}
+            if (!alreadySynced) {
+              setDoc(doc(db, 'public_organizations', sName), {
+                ...syncPayload,
+                updatedAt: data.updatedAt || new Date().toISOString(),
+              }, { merge: true })
+                .then(() => {
+                  try {
+                    localStorage.setItem(sigKey, signature);
+                  } catch {}
+                })
+                .catch(() => {});
+            }
+          }
+        } else {
+          const cached = readCachedOrgForUid(uid);
+          if (cached) {
+            setOrganizations([cached]);
+            setCurrentOrgId(uid);
           }
         }
         setOrgLoading(false);
       }, (err) => {
+        const cached = readCachedOrgForUid(uid);
+        if (cached) {
+          setOrganizations([cached]);
+          setCurrentOrgId(uid);
+          setOrgLoadError(false);
+        } else {
+          setOrgLoadError(true);
+        }
         setOrgLoading(false);
         handleFirestoreError(err, OperationType.GET, `accounts/${uid}`);
       });
@@ -1114,18 +1261,15 @@ export const AppProvider: React.FC<{
 
     // 2. Organizers
     attachAuthListener(`auth_organizers_${uid}`, () => {
-      const qOrganizers = query(collection(db, 'organizers'), where('accountId', '==', uid));
+      const qOrganizers = query(collection(db, 'organizers'), where('accountId', '==', uid), limit(100));
       return onSnapshot(qOrganizers, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: Organizer[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
           const rawPhoto = d.photo || '';
           const isPlaceholder = isGirlOrPlaceholderPhoto(rawPhoto);
           const cleanPhoto = isPlaceholder ? '' : rawPhoto;
-          if (rawPhoto && isPlaceholder) {
-            updateDoc(doc(db, 'organizers', docSnap.id), { photo: '' }).catch(() => {});
-          }
           list.push({
             id: docSnap.id,
             organization_id: uid,
@@ -1151,9 +1295,9 @@ export const AppProvider: React.FC<{
 
     // 2.5 Program Categories
     attachAuthListener(`auth_categories_${uid}`, () => {
-      const qCategories = query(collection(db, 'program_categories'), where('accountId', '==', uid));
+      const qCategories = query(collection(db, 'program_categories'), where('accountId', '==', uid), limit(100));
       return onSnapshot(qCategories, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: ProgramCategory[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1175,9 +1319,9 @@ export const AppProvider: React.FC<{
 
     // 2.6 Program Subcategories
     attachAuthListener(`auth_subcategories_${uid}`, () => {
-      const qSubCategories = query(collection(db, 'program_subcategories'), where('accountId', '==', uid));
+      const qSubCategories = query(collection(db, 'program_subcategories'), where('accountId', '==', uid), limit(100));
       return onSnapshot(qSubCategories, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: ProgramSubCategory[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1200,9 +1344,9 @@ export const AppProvider: React.FC<{
 
     // 3. Programs
     attachAuthListener(`auth_programs_${uid}`, () => {
-      const qPrograms = query(collection(db, 'programs'), where('accountId', '==', uid));
+      const qPrograms = query(collection(db, 'programs'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qPrograms, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: Program[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1249,9 +1393,9 @@ export const AppProvider: React.FC<{
 
     // 4. Accounts
     attachAuthListener(`auth_accounts_${uid}`, () => {
-      const qAccounts = query(collection(db, 'financial_accounts'), where('accountId', '==', uid));
+      const qAccounts = query(collection(db, 'financial_accounts'), where('accountId', '==', uid), limit(100));
       return onSnapshot(qAccounts, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: FinancialAccount[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1276,9 +1420,9 @@ export const AppProvider: React.FC<{
 
     // 5. Incomes
     attachAuthListener(`auth_incomes_${uid}`, () => {
-      const qIncomes = query(collection(db, 'incomes'), where('accountId', '==', uid));
+      const qIncomes = query(collection(db, 'incomes'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qIncomes, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: Income[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1308,9 +1452,9 @@ export const AppProvider: React.FC<{
 
     // 6. Expenses
     attachAuthListener(`auth_expenses_${uid}`, () => {
-      const qExpenses = query(collection(db, 'expenses'), where('accountId', '==', uid));
+      const qExpenses = query(collection(db, 'expenses'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qExpenses, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: Expense[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1340,9 +1484,9 @@ export const AppProvider: React.FC<{
 
     // 7. Transfers
     attachAuthListener(`auth_transfers_${uid}`, () => {
-      const qTransfers = query(collection(db, 'transfers'), where('accountId', '==', uid));
+      const qTransfers = query(collection(db, 'transfers'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qTransfers, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: AccountTransfer[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1368,9 +1512,9 @@ export const AppProvider: React.FC<{
 
     // 8. Loans
     attachAuthListener(`auth_loans_${uid}`, () => {
-      const qLoans = query(collection(db, 'loans'), where('accountId', '==', uid));
+      const qLoans = query(collection(db, 'loans'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qLoans, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: Loan[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1402,9 +1546,9 @@ export const AppProvider: React.FC<{
 
     // 9. Repayments
     attachAuthListener(`auth_repayments_${uid}`, () => {
-      const qRepayments = query(collection(db, 'repayments'), where('accountId', '==', uid));
+      const qRepayments = query(collection(db, 'repayments'), where('accountId', '==', uid), limit(150));
       return onSnapshot(qRepayments, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: LoanRepayment[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1436,10 +1580,11 @@ export const AppProvider: React.FC<{
         or(
           where('portalId', '==', uid),
           where('accountId', '==', uid)
-        )
+        ),
+        limit(100)
       );
       return onSnapshot(qSubWings, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: SubWing[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1467,10 +1612,11 @@ export const AppProvider: React.FC<{
         or(
           where('accountId', '==', uid),
           where('organizationId', '==', uid)
-        )
+        ),
+        limit(100)
       );
       return onSnapshot(qPermissions, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: ProgramPermission[] = [];
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -1522,13 +1668,31 @@ export const AppProvider: React.FC<{
           localStorage.setItem('local_permissions', JSON.stringify(list));
         } catch {}
 
-        // Keep server public permission cache in sync for high reliability
+        // Keep server public permission cache in sync only when permissions change
         if (list.length > 0) {
-          fetch('/api/public/college-permission/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ permissions: list }),
-          }).catch(() => {});
+          const permSig = list
+            .map((p) => `${p.id}:${p.status}:${p.updatedAt}`)
+            .join('|');
+          const permSigKey = `synced_perms_sig_${uid}`;
+          let alreadySynced = false;
+          try {
+            alreadySynced = sessionStorage.getItem(permSigKey) === permSig;
+          } catch {}
+          if (!alreadySynced) {
+            fetch('/api/public/college-permission/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ permissions: list }),
+            })
+              .then((res) => {
+                if (res.ok) {
+                  try {
+                    sessionStorage.setItem(permSigKey, permSig);
+                  } catch {}
+                }
+              })
+              .catch(() => {});
+          }
         }
       }, (err) => handleFirestoreError(err, OperationType.GET, 'program_permissions'));
     });
@@ -1542,7 +1706,7 @@ export const AppProvider: React.FC<{
       );
       let isInitialLoad = true;
       return onSnapshot(qNotifications, (snapshot) => {
-        setIsQuotaExceeded(false);
+        if (!snapshot.metadata.fromCache) setIsQuotaExceeded(false);
         const list: AppNotification[] = [];
         const incomingNewList: AppNotification[] = [];
 
@@ -1666,6 +1830,7 @@ export const AppProvider: React.FC<{
         website: orgData.website || '',
         about: orgData.about || '',
         academic_year: orgData.academic_year || '',
+        isInitialized: true,
       },
     });
     return {
@@ -1731,6 +1896,7 @@ export const AppProvider: React.FC<{
         about: orgData.about ?? currentOrg?.about ?? '',
         academic_year: orgData.academic_year ?? currentOrg?.academic_year ?? '',
         searchableName: newSearchableName,
+        isInitialized: true,
       },
     });
 
@@ -3211,6 +3377,7 @@ export const AppProvider: React.FC<{
         user,
         authLoading,
         orgLoading,
+        orgLoadError,
         isAuthenticated,
         hasConfiguredOrg,
         loginUser,

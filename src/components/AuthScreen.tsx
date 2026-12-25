@@ -175,6 +175,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
             tagline: 'Excellence in Action',
             logo: '',
             email: firebaseUser.email,
+            isInitialized: false,
           },
           settings: {
             theme: 'light',
@@ -199,25 +200,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
         const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
         const firebaseUser = userCredential.user;
 
-        // 2. Verify or Auto-Create Firestore Account Document
-        const accountRef = doc(db, 'accounts', firebaseUser.uid);
-        const docSnap = await getDoc(accountRef);
-        if (!docSnap.exists()) {
-          const now = new Date().toISOString();
-          await setDoc(accountRef, {
-            accountId: firebaseUser.uid,
-            email: firebaseUser.email,
-            createdAt: now,
-            updatedAt: now,
-            status: 'active',
-            profile: {
-              name: 'My Organization',
-              college_name: 'Main Campus',
-              tagline: 'Excellence in Action',
-              logo: '',
+        // 2. Verify or safely provision Firestore Account Document (never overwrite on read error)
+        try {
+          const accountRef = doc(db, 'accounts', firebaseUser.uid);
+          const docSnap = await getDoc(accountRef);
+          if (!docSnap.exists()) {
+            const now = new Date().toISOString();
+            await setDoc(accountRef, {
+              accountId: firebaseUser.uid,
               email: firebaseUser.email,
-            },
-          });
+              createdAt: now,
+              updatedAt: now,
+              status: 'active',
+              profile: {
+                name: 'My Organization',
+                college_name: 'Main Campus',
+                tagline: 'Excellence in Action',
+                logo: '',
+                email: firebaseUser.email,
+                isInitialized: false,
+              },
+            });
+          }
+        } catch (profileErr) {
+          console.warn('Account verification skipped during sign-in:', profileErr);
         }
 
         setSuccessMessage('Authenticated successfully! Redirecting...');

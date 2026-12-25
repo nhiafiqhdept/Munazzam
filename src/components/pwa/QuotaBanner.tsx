@@ -49,9 +49,17 @@ export const QuotaBanner: React.FC = () => {
           <p className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
             <span>Cloud Database Limit Reached</span>
           </p>
-          <p className="text-[11px] text-amber-300/85 mt-0.5 leading-relaxed">
-            Cloud database read limit reached. Some data may be temporarily unavailable. Please try again after the quota resets.
+          <p className="text-[11px] text-amber-300/90 mt-0.5 leading-relaxed">
+            Daily free-tier database limit reached (50k read units, 40k write units, 50k real-time update units). Limits reset daily at midnight Pacific.
           </p>
+          <a
+            href="https://console.firebase.google.com/project/gen-lang-client-0644512836/firestore/databases/ai-studio-munazzam-46223437-13d2-4f8a-a234-6bcc15737937/data?openUpgradeDialog=true"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block mt-1.5 text-[11px] font-semibold text-amber-200 underline underline-offset-2 hover:text-white transition-colors"
+          >
+            Upgrade database plan in Firebase Console →
+          </a>
         </div>
         <button
           onClick={handleDismiss}

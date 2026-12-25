@@ -880,7 +880,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const orgConstraint = isSubOrg ? [where('organizationId', '==', portalUser.organizationId)] : [];
 
     // Rejections snapshot listener & security enforcer
-    const qRej = query(collection(db, 'sp_rejections'), where('portalId', '==', masterAccountId));
+    const qRej = query(collection(db, 'sp_rejections'), where('portalId', '==', masterAccountId), limit(100));
     const unsubRej = onSnapshot(qRej, (snap) => {
       const list: SP_Rejection[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Rejection));
@@ -908,7 +908,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_rejections');
     });
 
-    const qOrgs = query(collection(db, 'sp_organizations'), where('portalId', '==', masterAccountId));
+    const qOrgs = query(collection(db, 'sp_organizations'), where('portalId', '==', masterAccountId), limit(100));
     const unsubOrgs = onSnapshot(qOrgs, (snap) => {
       const list: SP_Organization[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Organization));
@@ -932,7 +932,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_organizations');
     });
 
-    const qMembers = query(collection(db, 'sp_members'), where('portalId', '==', masterAccountId), ...orgConstraint);
+    const qMembers = query(collection(db, 'sp_members'), where('portalId', '==', masterAccountId), ...orgConstraint, limit(150));
     const unsubMembers = onSnapshot(qMembers, (snap) => {
       const list: SP_Member[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Member));
@@ -941,7 +941,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_members');
     });
 
-    const qCats = query(collection(db, 'sp_categories'), where('portalId', '==', masterAccountId));
+    const qCats = query(collection(db, 'sp_categories'), where('portalId', '==', masterAccountId), limit(100));
     const unsubCats = onSnapshot(qCats, (snap) => {
       const list: SP_Category[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Category));
@@ -950,7 +950,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_categories');
     });
 
-    const qAchs = query(collection(db, 'sp_achievements'), where('portalId', '==', masterAccountId), ...orgConstraint);
+    const qAchs = query(collection(db, 'sp_achievements'), where('portalId', '==', masterAccountId), ...orgConstraint, limit(150));
     const unsubAchs = onSnapshot(qAchs, (snap) => {
       const list: SP_Achievement[] = [];
       snap.forEach((d) => {
@@ -968,7 +968,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_achievements');
     });
 
-    const qMed = query(collection(db, 'sp_media'), where('portalId', '==', masterAccountId), ...orgConstraint);
+    const qMed = query(collection(db, 'sp_media'), where('portalId', '==', masterAccountId), ...orgConstraint, limit(150));
     const unsubMed = onSnapshot(qMed, (snap) => {
       const list: SP_Media[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Media));
@@ -977,7 +977,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_media');
     });
 
-    const qTx = query(collection(db, 'sp_transactions'), where('portalId', '==', masterAccountId), ...orgConstraint);
+    const qTx = query(collection(db, 'sp_transactions'), where('portalId', '==', masterAccountId), ...orgConstraint, limit(150));
     const unsubTx = onSnapshot(qTx, (snap) => {
       const list: SP_Transaction[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Transaction));
@@ -986,7 +986,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_transactions');
     });
 
-    const qComp = query(collection(db, 'sp_competitions'), where('portalId', '==', masterAccountId));
+    const qComp = query(collection(db, 'sp_competitions'), where('portalId', '==', masterAccountId), limit(100));
     const unsubComp = onSnapshot(qComp, (snap) => {
       const list: SP_Competition[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Competition));
@@ -995,7 +995,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_competitions');
     });
 
-    const qAward = query(collection(db, 'sp_awards'), where('portalId', '==', masterAccountId));
+    const qAward = query(collection(db, 'sp_awards'), where('portalId', '==', masterAccountId), limit(100));
     const unsubAward = onSnapshot(qAward, (snap) => {
       const list: SP_Award[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Award));
@@ -1004,7 +1004,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_awards');
     });
 
-    const qAnn = query(collection(db, 'sp_announcements'), where('portalId', '==', masterAccountId));
+    const qAnn = query(collection(db, 'sp_announcements'), where('portalId', '==', masterAccountId), limit(100));
     const unsubAnn = onSnapshot(qAnn, (snap) => {
       const list: SP_Announcement[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Announcement));
@@ -1013,7 +1013,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_announcements');
     });
 
-    const qNot = query(collection(db, 'sp_notifications'), where('portalId', '==', masterAccountId));
+    const qNot = query(collection(db, 'sp_notifications'), where('portalId', '==', masterAccountId), limit(100));
     const unsubNot = onSnapshot(qNot, (snap) => {
       const list: SP_Notification[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_Notification));
@@ -1022,7 +1022,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_notifications');
     });
 
-    const qLogs = query(collection(db, 'sp_audit_logs'), where('portalId', '==', masterAccountId));
+    const qLogs = query(collection(db, 'sp_audit_logs'), where('portalId', '==', masterAccountId), limit(100));
     const unsubLogs = onSnapshot(qLogs, (snap) => {
       const list: SP_AuditLog[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_AuditLog));
@@ -1031,7 +1031,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_audit_logs');
     });
 
-    const qRegs = query(collection(db, 'sp_registration_links'), where('portalId', '==', masterAccountId));
+    const qRegs = query(collection(db, 'sp_registration_links'), where('portalId', '==', masterAccountId), limit(100));
     const unsubRegs = onSnapshot(qRegs, (snap) => {
       const list: SP_RegistrationLink[] = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() } as SP_RegistrationLink));
@@ -1040,12 +1040,12 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       handleFirestoreError(error, OperationType.GET, 'sp_registration_links');
     });
 
-    // Auto-reconcile totals once masterAccountId is connected (throttled to once per 5 minutes per session)
+    // Auto-reconcile totals once masterAccountId is connected (throttled to once per hour per session)
     if (masterAccountId) {
       const lastReconcileKey = `sp_last_reconcile_${masterAccountId}`;
       const lastReconcile = sessionStorage.getItem(lastReconcileKey);
       const nowTime = Date.now();
-      if (!lastReconcile || nowTime - Number(lastReconcile) > 300000) {
+      if (!lastReconcile || nowTime - Number(lastReconcile) > 3600000) {
         sessionStorage.setItem(lastReconcileKey, String(nowTime));
         recalculateLeaderboardTotals().catch((err) => console.warn('Auto reconciliation error', err));
       }

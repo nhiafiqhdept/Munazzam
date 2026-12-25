@@ -99,6 +99,7 @@ export interface PublishWritingInput {
   markdownContent: string;
   coverUrl?: string;
   externalUrl?: string;
+  publishedAt?: string;
 }
 
 const LIKED_STORAGE_KEY = 'mnz_liked_pubs_v1';
@@ -174,21 +175,32 @@ export async function compressCoverImageToDataUrl(file: File): Promise<string> {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        let dataUrl = canvas.toDataURL('image/webp', 0.78);
-        if (dataUrl.length > 240_000) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+        let dataUrl = canvas.toDataURL('image/webp', 0.72);
+        if (dataUrl.length > 90_000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.65);
         }
-        if (dataUrl.length > 240_000) {
-          // One more shrink pass to stay well within Firestore's 1MB document cap
+        if (dataUrl.length > 90_000) {
           const smallCanvas = document.createElement('canvas');
-          smallCanvas.width = Math.max(1, Math.round(canvas.width * 0.65));
-          smallCanvas.height = Math.max(1, Math.round(canvas.height * 0.65));
+          smallCanvas.width = Math.max(1, Math.round(canvas.width * 0.6));
+          smallCanvas.height = Math.max(1, Math.round(canvas.height * 0.6));
           const sCtx = smallCanvas.getContext('2d');
           if (sCtx) {
             sCtx.fillStyle = '#FFFFFF';
             sCtx.fillRect(0, 0, smallCanvas.width, smallCanvas.height);
             sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
-            dataUrl = smallCanvas.toDataURL('image/jpeg', 0.62);
+            dataUrl = smallCanvas.toDataURL('image/jpeg', 0.58);
+            if (dataUrl.length > 90_000) {
+              const tinyCanvas = document.createElement('canvas');
+              tinyCanvas.width = Math.max(1, Math.round(smallCanvas.width * 0.7));
+              tinyCanvas.height = Math.max(1, Math.round(smallCanvas.height * 0.7));
+              const tCtx = tinyCanvas.getContext('2d');
+              if (tCtx) {
+                tCtx.fillStyle = '#FFFFFF';
+                tCtx.fillRect(0, 0, tinyCanvas.width, tinyCanvas.height);
+                tCtx.drawImage(smallCanvas, 0, 0, tinyCanvas.width, tinyCanvas.height);
+                dataUrl = tinyCanvas.toDataURL('image/jpeg', 0.52);
+              }
+            }
           }
         }
         resolve(dataUrl);
@@ -229,7 +241,7 @@ export const simplePublicationsService = {
         collection(db, 'publications'),
         where('orgId', '==', orgId),
         where('status', '==', 'published'),
-        limit(200)
+        limit(60)
       );
       const [pubSnap, settingsSnap, publicOrgSnap] = await Promise.all([
         getDocs(pubQ),
@@ -402,7 +414,7 @@ export const simplePublicationsService = {
     const readTimeMin = calculateReadTimeMinutes(markdownContent);
 
     const coverUrl = input.coverUrl?.trim() || '';
-    if (coverUrl.startsWith('data:') && coverUrl.length > 260_000) {
+    if (coverUrl.startsWith('data:') && coverUrl.length > 120_000) {
       throw new Error('Cover image is too large. Please pick a smaller image or use an image link.');
     }
 
@@ -428,7 +440,10 @@ export const simplePublicationsService = {
       authorDisplayNames: [authorName],
       status: 'published',
       featuredTier: input.existing?.featuredTier || 'standard',
-      publishedAt: input.existing?.publishedAt || now,
+      publishedAt:
+        input.publishedAt && !Number.isNaN(new Date(input.publishedAt).getTime())
+          ? input.publishedAt
+          : input.existing?.publishedAt || now,
       viewsCount: Math.max(0, Math.round(Number(input.existing?.viewsCount) || 0)),
       appreciationsCount: Math.max(0, Math.round(Number(input.existing?.appreciationsCount) || 0)),
       keywords: Array.isArray(input.existing?.keywords) ? input.existing!.keywords.slice(0, 15) : [],
@@ -525,6 +540,20 @@ export const simplePublicationsService = {
   },
 
   async recordView(pub: Publication): Promise<void> {
+    if (typeof window !== 'undefined') {
+      try {
+        const key = 'mnz_viewed_pubs_v1';
+        const raw = window.sessionStorage.getItem(key);
+        const list: string[] = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(list) && list.includes(pub.id)) {
+          return;
+        }
+        const next = Array.isArray(list) ? [...list.slice(-99), pub.id] : [pub.id];
+        window.sessionStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // continue if sessionStorage is unavailable
+      }
+    }
     if (pub.accountId && VALID_ID_RE.test(pub.id)) {
       try {
         await updateDoc(doc(db, 'publications', pub.id), { viewsCount: increment(1) });
@@ -548,7 +577,7 @@ export const simplePublicationsService = {
           collection(db, 'pub_comments'),
           where('publicationId', '==', pub.id),
           where('status', '==', 'approved'),
-          limit(200)
+          limit(50)
         );
         const snap = await getDocs(q);
         for (const d of snap.docs) {
